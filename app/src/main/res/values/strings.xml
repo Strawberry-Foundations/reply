@@ -195,7 +195,7 @@
 
     <!-- Device sync -->
     <string name="device_sync_title">Cross-device synchronization</string>
-    <string name="device_sync_description">By pairing with a wearable device, your exercises and training data are automatically synchronized between your smartphone and smartwatch. \n\nThis allows you to keep track of your routine even while training, while your data is seamlessly updated in the app.</string>
+    <string name="device_sync_description">By pairing with a wearable device, your exercises and training data can be synced between your smartphone and smartwatch. \n\nThis allows you to keep track of your routine even while training, while your data is seamlessly updated in the app.</string>
     <string name="device_status">Device status</string>
     <string name="last_db_sync">Last synchronization:</string>
     <string name="receive_from_wearable">Receive from Wearable</string>
@@ -216,6 +216,7 @@
     <string name="to_watch">Sync to watch</string>
     <string name="from_watch">Sync from watch</string>
     <string name="sending_ping_to">Sending ping to %1$s…</string>
+    <string name="pong_received">Pong received!</string>
 
     <!-- Changelog -->
     <string name="whats_new">What\'s new</string>

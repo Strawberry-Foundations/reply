@@ -192,20 +192,20 @@
 
     <!-- Device sync -->
     <string name="device_sync_title">Geräteübergreifende Synchronisierung</string>
-    <string name="device_sync_description">Durch die Kopplung mit einem Wearable werden deine Workouts und Trainingsdaten automatisch zwischen Smartphone und Smartwatch abgeglichen. \n\nSo hast du deine Routine auch während des Trainings immer im Blick, während deine Daten nahtlos in der App aktualisiert werden.</string>
+    <string name="device_sync_description">Durch die Kopplung mit einem Wearable können deine Workouts und Trainingsdaten zwischen Smartphone und Smartwatch abgeglichen werden. \n\nSo hast du deine Routine auch während des Trainings immer im Blick, während deine Daten nahtlos in der App aktualisiert werden.</string>
     <string name="device_status">Gerätestatus</string>
     <string name="last_db_sync">Letzte Synchronisierung:</string>
     <string name="receive_from_wearable">Von Wearable empfangen</string>
     <string name="sync_request_sent">Sync-Anfrage an Wearable gesendet</string>
     <string name="sync_request_failed">Sync-Anfrage fehlgeschlagen: %1$s</string>
     <string name="nodes_discovered">Gefundene Nodes:</string>
-    <string name="connected_nodes">Verbundenen Nodes</string>
+    <string name="connected_nodes">Verbundene Nodes</string>
     <string name="no_connected_nodes_found">Keine verbundenen Nodes gefunden.</string>
     <string name="refresh_nodes">Nodes aktualisieren</string>
     <string name="found_nodes">%1$d Nodes gefunden</string>
     <string name="failed_listing_nodes">Auflisten der Nodes fehlgeschlagen: %1$s</string>
     <string name="send_db_snapshot">DB-Snapshot senden</string>
-    <string name="db_snapshot_queued">Daten werden mit deiner Wearable synchronisiert…</string>
+    <string name="db_snapshot_queued">Daten werden mit deinem Wearable synchronisiert…</string>
     <string name="no_trainings_to_send">Keine Trainings zum Senden</string>
     <string name="send_failed">Senden fehlgeschlagen: %1$s</string>
     <string name="statistics">Statistiken</string>
@@ -213,6 +213,7 @@
     <string name="to_watch">Zur Watch syncen</string>
     <string name="from_watch">Von Watch syncen</string>
     <string name="sending_ping_to">Ping an %1$s wird gesendet…</string>
+    <string name="pong_received">Pong empfangen!</string>
 
     <!-- Changelog -->
     <string name="whats_new">Was ist neu</string>
