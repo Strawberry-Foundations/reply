@@ -19,8 +19,8 @@ configure<ApplicationExtension> {
         applicationId = "org.strawberryfoundations.reply"
         minSdk = 33
         targetSdk = 37
-        versionCode = 1_214_001
-        versionName = "2.1.4"
+        versionCode = 1_220_001
+        versionName = "2.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
