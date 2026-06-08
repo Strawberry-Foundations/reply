@@ -1,9 +1,6 @@
 package org.strawberryfoundations.reply.sync
 
-import android.os.Handler
-import android.os.Looper
 import android.util.Log
-import android.widget.Toast
 import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataEventBuffer
 import com.google.android.gms.wearable.DataMapItem
@@ -15,8 +12,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
-import org.strawberryfoundations.reply.core.model.DbSnapshot
+import org.strawberryfoundations.reply.R
 import org.strawberryfoundations.reply.core.SettingsDataStore
+import org.strawberryfoundations.reply.core.model.DbSnapshot
 import org.strawberryfoundations.reply.room.AppDatabase
 
 
@@ -48,9 +46,7 @@ class DataSyncReceiver : WearableListenerService() {
             }
             "/pong" -> {
                 Log.i("DataSyncReceiver", "Received Pong from ${messageEvent.sourceNodeId}")
-                Handler(Looper.getMainLooper()).post {
-                    Toast.makeText(applicationContext, "Pong received!", Toast.LENGTH_SHORT).show()
-                }
+                PingPongSnackbarEvents.emit("\uD83C\uDFD3 " + applicationContext.getString(R.string.pong_received))
             }
         }
     }
