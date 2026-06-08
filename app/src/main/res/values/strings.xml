@@ -219,7 +219,7 @@
     <string name="pong_received">Pong received!</string>
 
     <!-- Changelog -->
-    <string name="whats_new">What\'s new</string>
+    <string name="whats_new">What\'s new?</string>
 
     <!-- Error messages -->
     <string name="error_colon">Error: %1$s</string>

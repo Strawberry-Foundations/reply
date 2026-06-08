@@ -216,7 +216,7 @@
     <string name="pong_received">Pong empfangen!</string>
 
     <!-- Changelog -->
-    <string name="whats_new">Was ist neu</string>
+    <string name="whats_new">Was ist neu?</string>
 
     <!-- Error messages -->
     <string name="error_colon">Fehler: %1$s</string>
