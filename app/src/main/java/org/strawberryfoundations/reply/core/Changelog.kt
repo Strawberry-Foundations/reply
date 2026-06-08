@@ -9,6 +9,16 @@ data class ChangelogEntry(
 object Changelog {
     val entries = listOf(
         ChangelogEntry(
+            version = "2.1.4",
+            date = "Jun 8, 2026",
+            changes = listOf(
+                "[UI] Improved Changelog UI",
+                "[UI] Improved My Device UI",
+                "[UI] Improved Device Ping Snackbar UI/UX",
+                "[FIX] Fix wrong/incorrect translations"
+            )
+        ),
+        ChangelogEntry(
             version = "2.1.3",
             date = "Jun 7, 2026",
             changes = listOf(
