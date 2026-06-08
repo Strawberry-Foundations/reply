@@ -408,7 +408,8 @@ fun DeviceView(
                                             val sessions = withContext(Dispatchers.IO) { db.workoutSessionDao().getAll().first() }
 
                                             if (trainings.isNotEmpty() || sessions.isNotEmpty()) {
-                                                DataSyncSender.sendDbSnapshot(context, trainings, sessions)
+                                                val isWatch = context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_WATCH)
+                                                DataSyncSender.sendDbSnapshot(context, trainings, sessions, isFromWearable = isWatch)
                                                 scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.db_snapshot_queued)) }
                                             } else {
                                                 scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.no_trainings_to_send)) }
@@ -507,7 +508,16 @@ fun DeviceView(
                                 .fillMaxWidth()
                                 .padding(vertical = 6.dp)
                                 .clickable {
-                                    scope.launch { snackbarHostState.showSnackbar(node.id) }
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar(context.getString(R.string.sending_ping_to, node.displayName))
+                                        DataSyncRequestor.sendPing(
+                                            context = context,
+                                            nodeId = node.id,
+                                            onFailure = { e ->
+                                                scope.launch { snackbarHostState.showSnackbar("Ping failed: ${e.message}") }
+                                            }
+                                        )
+                                    }
                                 },
                             shape = RoundedCornerShape(12.dp),
                         ) {

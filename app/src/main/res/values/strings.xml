@@ -215,6 +215,7 @@
     <string name="refresh_devices">Search connected devices</string>
     <string name="to_watch">Sync to watch</string>
     <string name="from_watch">Sync from watch</string>
+    <string name="sending_ping_to">Sending ping to %1$s…</string>
 
     <!-- Changelog -->
     <string name="whats_new">What\'s new</string>

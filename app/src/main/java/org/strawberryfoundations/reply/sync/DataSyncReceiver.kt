@@ -1,13 +1,18 @@
 package org.strawberryfoundations.reply.sync
 
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
+import android.widget.Toast
 import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataEventBuffer
 import com.google.android.gms.wearable.DataMapItem
+import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import org.strawberryfoundations.reply.core.model.DbSnapshot
@@ -17,6 +22,38 @@ import org.strawberryfoundations.reply.room.AppDatabase
 
 class DataSyncReceiver : WearableListenerService() {
     private val scope = CoroutineScope(Dispatchers.IO)
+
+    override fun onMessageReceived(messageEvent: MessageEvent) {
+        Log.i("DataSyncReceiver", "onMessageReceived: ${messageEvent.path}")
+        when (messageEvent.path) {
+            "/request-sync" -> {
+                Log.i("DataSyncReceiver", "Received sync request from ${messageEvent.sourceNodeId}, sending data...")
+                scope.launch {
+                    try {
+                        val db = AppDatabase.getInstance(applicationContext)
+                        val trainings = db.trainingDao().getAll().first()
+                        val sessions = db.workoutSessionDao().getAll().first()
+                        
+                        val isWatch = packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_WATCH)
+                        DataSyncSender.sendDbSnapshot(applicationContext, trainings, sessions, isFromWearable = isWatch)
+                    } catch (e: Exception) {
+                        Log.e("DataSyncReceiver", "Failed to send data in response to request", e)
+                    }
+                }
+            }
+            "/ping" -> {
+                Log.i("DataSyncReceiver", "Received Ping from ${messageEvent.sourceNodeId}, sending Pong...")
+                Wearable.getMessageClient(this)
+                    .sendMessage(messageEvent.sourceNodeId, "/pong", "pong".toByteArray())
+            }
+            "/pong" -> {
+                Log.i("DataSyncReceiver", "Received Pong from ${messageEvent.sourceNodeId}")
+                Handler(Looper.getMainLooper()).post {
+                    Toast.makeText(applicationContext, "Pong received!", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
 
     override fun onDataChanged(dataEvents: DataEventBuffer) {
         Log.i("DataSyncReceiver", "onDataChanged called with ${dataEvents.count} events")
@@ -79,7 +116,7 @@ class DataSyncReceiver : WearableListenerService() {
                                             }
                                         }
                                         
-                                        val source = if (path == "/db-sync-from-wearable") "Wearable" else "Phone"
+                                        val source = if (path == "/db-sync-from-wearable") "Wearable" else "Phone/Other"
                                         Log.i("DataSyncReceiver", "Successfully applied $exerciseCount exercises and $sessionCount sessions from $source")
                                         
                                         // Update last sync time

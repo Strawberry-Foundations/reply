@@ -212,6 +212,7 @@
     <string name="refresh_devices">Verbundene Geräte suchen</string>
     <string name="to_watch">Zur Watch syncen</string>
     <string name="from_watch">Von Watch syncen</string>
+    <string name="sending_ping_to">Ping an %1$s wird gesendet…</string>
 
     <!-- Changelog -->
     <string name="whats_new">Was ist neu</string>

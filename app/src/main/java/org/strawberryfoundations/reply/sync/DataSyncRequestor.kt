@@ -9,7 +9,27 @@ import kotlinx.coroutines.launch
 
 object DataSyncRequestor {
     private const val REQUEST_SYNC_PATH = "/request-sync"
+    private const val PING_PATH = "/ping"
     
+    fun sendPing(context: Context, nodeId: String, onSuccess: () -> Unit = {}, onFailure: (Exception) -> Unit = {}) {
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                Wearable.getMessageClient(context)
+                    .sendMessage(nodeId, PING_PATH, "ping".toByteArray())
+                    .addOnSuccessListener { 
+                        Log.i("DataSyncRequestor", "Ping sent to $nodeId")
+                        onSuccess()
+                    }
+                    .addOnFailureListener { e ->
+                        Log.e("DataSyncRequestor", "Failed to send ping to $nodeId", e)
+                        onFailure(e)
+                    }
+            } catch (e: Exception) {
+                onFailure(e)
+            }
+        }
+    }
+
     fun requestSyncFromWearable(context: Context, onSuccess: () -> Unit = {}, onFailure: (Exception) -> Unit = {}) {
         CoroutineScope(Dispatchers.IO).launch {
             try {

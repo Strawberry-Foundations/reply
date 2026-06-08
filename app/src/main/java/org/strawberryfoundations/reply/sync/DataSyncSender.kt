@@ -15,7 +15,7 @@ import org.strawberryfoundations.reply.room.entities.Exercise
 import org.strawberryfoundations.reply.room.entities.WorkoutSession
 
 object DataSyncSender {
-    fun sendDbSnapshot(context: Context, trainings: List<Exercise>, sessions: List<WorkoutSession>) {
+    fun sendDbSnapshot(context: Context, trainings: List<Exercise>, sessions: List<WorkoutSession>, isFromWearable: Boolean = false) {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val snapshot = DbSnapshot(exercises = trainings, workoutSessions = sessions)
@@ -23,14 +23,15 @@ object DataSyncSender {
                 val bytes = json.toByteArray(Charsets.UTF_8)
                 val asset = Asset.createFromBytes(bytes)
 
-                val putDataMapReq = PutDataMapRequest.create("/db-sync")
+                val path = if (isFromWearable) "/db-sync-from-wearable" else "/db-sync"
+                val putDataMapReq = PutDataMapRequest.create(path)
                 putDataMapReq.dataMap.putLong("syncTime", System.currentTimeMillis())
                 putDataMapReq.dataMap.putAsset("dbAsset", asset)
                 val request = putDataMapReq.asPutDataRequest().setUrgent()
 
                 Wearable.getDataClient(context).putDataItem(request)
                     .addOnSuccessListener { dataItem ->
-                        Log.i("DataSyncSender", "Successfully sent DB snapshot: $dataItem")
+                        Log.i("DataSyncSender", "Successfully sent DB snapshot to $path: $dataItem")
                         // Update last sync time
                         CoroutineScope(Dispatchers.IO).launch {
                             try {
