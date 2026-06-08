@@ -9,6 +9,15 @@ data class ChangelogEntry(
 object Changelog {
     val entries = listOf(
         ChangelogEntry(
+            version = "2.1.3",
+            date = "Jun 7, 2026",
+            changes = listOf(
+                "[NEW] Added device ping when tapping on a connected node",
+                "[PRJ] Android 17 support",
+                "[PRJ] Dependency updates",
+            )
+        ),
+        ChangelogEntry(
             version = "2.1.2",
             date = "Apr 23, 2026",
             changes = listOf(

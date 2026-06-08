@@ -1,16 +1,16 @@
 [versions]
 # Plugins
 agp = "9.2.1"
-kotlin = "2.3.21"
+kotlin = "2.4.0"
 ksp = "2.3.2"
 
 # Compose
-composeBom = "2026.05.00"
+composeBom = "2026.05.01"
 activityCompose = "1.13.0"
 materialIconsExtended = "1.7.8"
-material3 = "1.5.0-alpha19"
-foundation = "1.11.1"
-uiTooling = "1.11.1"
+material3 = "1.5.0-alpha21"
+foundation = "1.11.2"
+uiTooling = "1.11.2"
 
 # AndroidX
 lifecycleRuntimeKtx = "2.10.0"
@@ -23,7 +23,7 @@ datastorePreferences = "1.2.1"
 room = "2.8.4"
 
 # Networking
-ktorClient = "3.4.3"
+ktorClient = "3.5.0"
 
 # Image Loading
 coilCompose = "2.7.0"

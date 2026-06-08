@@ -13,14 +13,14 @@ ksp {
 
 configure<ApplicationExtension> {
     namespace = "org.strawberryfoundations.reply"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "org.strawberryfoundations.reply"
         minSdk = 33
-        targetSdk = 36
-        versionCode = 1_212_001
-        versionName = "2.1.2"
+        targetSdk = 37
+        versionCode = 1_213_001
+        versionName = "2.1.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
