@@ -13,12 +13,12 @@ ksp {
 
 configure<ApplicationExtension> {
     namespace = "org.strawberryfoundations.reply"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "org.strawberryfoundations.reply"
         minSdk = 33
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 1_211_001
         versionName = "2.1.1"
 
@@ -106,12 +106,10 @@ dependencies {
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
-    androidTestImplementation(composeBom)
     androidTestImplementation(libs.androidx.ui.test.junit4)
 
     // Debug & Preview Tooling
     debugImplementation(libs.androidx.ui.tooling)
-    debugImplementation(libs.androidx.ui.test.manifest)
     implementation(libs.androidx.ui.test.manifest)
 
     ksp(libs.androidx.room.compiler)
