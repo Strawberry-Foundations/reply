@@ -195,7 +195,7 @@
 
     <!-- Device sync -->
     <string name="device_sync_title">Cross-device synchronization</string>
-    <string name="device_sync_description">By pairing with a wearable device, your exercises and training data are automatically synchronized between your smartphone and smartwatch. \n\nThis allows you to keep track of your routine even while training, while your data is seamlessly updated in the app.</string>
+    <string name="device_sync_description">By pairing with a wearable device, your exercises and training data can be synced between your smartphone and smartwatch. \n\nThis allows you to keep track of your routine even while training, while your data is seamlessly updated in the app.</string>
     <string name="device_status">Device status</string>
     <string name="last_db_sync">Last synchronization:</string>
     <string name="receive_from_wearable">Receive from Wearable</string>
@@ -215,11 +215,38 @@
     <string name="refresh_devices">Search connected devices</string>
     <string name="to_watch">Sync to watch</string>
     <string name="from_watch">Sync from watch</string>
+    <string name="sending_ping_to">Sending ping to %1$s…</string>
+    <string name="pong_received">Pong received!</string>
 
     <!-- Changelog -->
-    <string name="whats_new">What\'s new</string>
+    <string name="whats_new">What\'s new?</string>
 
     <!-- Error messages -->
     <string name="error_colon">Error: %1$s</string>
     <string name="sessions">Sessions</string>
+
+    <!-- Debug view -->
+    <string name="debug_sessions_title">Workout Sessions Debug</string>
+    <string name="debug_entry_count_single">%1$d entry</string>
+    <string name="debug_entry_count_plural">%1$d entries</string>
+    <string name="debug_active_sessions_warning">⚠️ %1$d active sessions (should be max. 1!)</string>
+    <string name="debug_active_session_ok">✓ %1$d active session</string>
+    <string name="debug_no_sessions">No workout sessions available</string>
+    <string name="debug_unknown_exercise">Unknown (ID: %1$d)</string>
+    <string name="debug_delete_session_title">Delete session?</string>
+    <string name="debug_delete_session_message">Do you really want to delete this workout session?</string>
+    <string name="debug_label_id">ID:</string>
+    <string name="debug_label_started">Started:</string>
+    <string name="debug_label_ended">Ended:</string>
+    <string name="debug_label_duration">Duration:</string>
+    <string name="debug_duration_minutes">%1$d min</string>
+    <string name="debug_label_weight">Weight:</string>
+    <string name="debug_weight_value">%1$s kg</string>
+    <string name="debug_label_sets_completed">Sets completed:</string>
+    <string name="debug_label_total_sets">Total sets:</string>
+    <string name="debug_label_timer">Timer:</string>
+    <string name="debug_label_rest_timer">Rest timer:</string>
+    <string name="debug_seconds_short">%1$ds</string>
+    <string name="debug_note_value">Note: %1$s</string>
+    <string name="new_workout">New workout</string>
 </resources>

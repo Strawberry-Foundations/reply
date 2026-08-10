@@ -48,7 +48,6 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -56,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -69,15 +69,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.strawberryfoundations.reply.R
 import org.strawberryfoundations.reply.core.AppSettings
+import org.strawberryfoundations.reply.core.wrapper.showBriefSnackbar
 import org.strawberryfoundations.reply.room.AppDatabase
 import org.strawberryfoundations.reply.room.viewmodels.ExerciseViewModel
 import org.strawberryfoundations.reply.room.viewmodels.WorkoutSessionViewModel
 import org.strawberryfoundations.reply.sync.DataSyncRequestor
 import org.strawberryfoundations.reply.sync.DataSyncSender
+import org.strawberryfoundations.reply.sync.PingPongSnackbarEvents
 import org.strawberryfoundations.reply.ui.theme.customFont
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -89,22 +90,23 @@ fun DeviceView(
     sessionViewModel: WorkoutSessionViewModel = viewModel(),
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val snackbarHostState = remember { SnackbarHostState() }
+    val locale = LocalLocale.current.platformLocale
 
     val workoutCount = viewModel.trainings.collectAsState().value.size
     val sessionCount = sessionViewModel.allSessions.collectAsState().value.size
 
+    val scope = rememberCoroutineScope()
     val isSending = remember { mutableStateOf(false) }
     val isLoadingNodes = remember { mutableStateOf(false) }
     val nodesState = remember { mutableStateOf<List<Node>>(emptyList()) }
+    val snackbarHostState = remember { SnackbarHostState() }
 
     val lastUpdated = settings.lastSync
     val lastSyncText = if (lastUpdated <= 0L) {
         stringResource(R.string.never)
     } else {
         try {
-            SimpleDateFormat("dd.MM.yy HH:mm", Locale.getDefault())
+            SimpleDateFormat("d. MMM yy, HH:mm", locale)
                 .format(Date(lastUpdated))
         } catch (_: Exception) {
             stringResource(R.string.never)
@@ -131,6 +133,12 @@ fun DeviceView(
                 isLoadingNodes.value = false
                 Log.w("DeviceView", "Error while checking nodes", e)
             }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        PingPongSnackbarEvents.messages.collect { message ->
+            snackbarHostState.showSnackbar(message)
         }
     }
 
@@ -178,7 +186,7 @@ fun DeviceView(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(start = 16.dp, bottom = 6.dp, top = 16.dp, end = 16.dp)
+                    .padding(start = 16.dp, bottom = 6.dp, top = 16.dp, end = 16.dp),
             ) {
                 // Statistics
                 item {
@@ -408,7 +416,8 @@ fun DeviceView(
                                             val sessions = withContext(Dispatchers.IO) { db.workoutSessionDao().getAll().first() }
 
                                             if (trainings.isNotEmpty() || sessions.isNotEmpty()) {
-                                                DataSyncSender.sendDbSnapshot(context, trainings, sessions)
+                                                val isWatch = context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_WATCH)
+                                                DataSyncSender.sendDbSnapshot(context, trainings, sessions, isFromWearable = isWatch)
                                                 scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.db_snapshot_queued)) }
                                             } else {
                                                 scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.no_trainings_to_send)) }
@@ -507,7 +516,18 @@ fun DeviceView(
                                 .fillMaxWidth()
                                 .padding(vertical = 6.dp)
                                 .clickable {
-                                    scope.launch { snackbarHostState.showSnackbar(node.id) }
+                                    scope.launch {
+                                        snackbarHostState.showBriefSnackbar(
+                                            message = context.getString(R.string.sending_ping_to, node.displayName)
+                                        )
+                                        DataSyncRequestor.sendPing(
+                                            context = context,
+                                            nodeId = node.id,
+                                            onFailure = { e ->
+                                                scope.launch { snackbarHostState.showSnackbar("Ping failed: ${e.message}") }
+                                            }
+                                        )
+                                    }
                                 },
                             shape = RoundedCornerShape(12.dp),
                         ) {
