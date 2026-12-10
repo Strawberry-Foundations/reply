@@ -5,7 +5,7 @@ kotlin = "2.5.0"
 ksp = "2.3.14"
 
 # Compose
-composeBom = "2026.05.01"
+composeBom = "2026.06.01"
 activityCompose = "1.13.0"
 materialIconsExtended = "1.7.8"
 material3 = "1.5.0"
@@ -28,8 +28,8 @@ protolayout = "1.4.2"
 watchfaceComplications = "1.3.0"
 
 # AndroidX
-lifecycleRuntimeKtx = "2.10.0"
-lifecycleViewmodelCompose = "2.10.0"
+lifecycleRuntimeKtx = "2.11.0"
+lifecycleViewmodelCompose = "2.11.0"
 navigationCompose = "2.9.8"
 browser = "1.10.0"
 splashscreen = "1.2.0"
@@ -39,7 +39,7 @@ datastorePreferences = "1.3.0"
 room = "2.8.5"
 
 # Networking
-ktorClient = "3.5.0"
+ktorClient = "3.5.2"
 
 # Image Loading
 coilCompose = "2.7.0"

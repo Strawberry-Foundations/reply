@@ -83,10 +83,15 @@ dependencies {
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
-    androidTestImplementation(composeBom)
     androidTestImplementation(libs.androidx.ui.test.junit4)
 
     // Debug & Preview Tooling
     debugImplementation(libs.androidx.ui.tooling)
+<<<<<<< HEAD
     debugImplementation(libs.androidx.ui.test.manifest)
+=======
+    implementation(libs.androidx.ui.test.manifest)
+
+    ksp(libs.androidx.room.compiler)
+>>>>>>> refs/remotes/origin/main
 }
