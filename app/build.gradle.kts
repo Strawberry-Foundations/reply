@@ -8,7 +8,11 @@ plugins {
 
 configure<ApplicationExtension> {
     namespace = "org.strawberryfoundations.reply"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId = "org.strawberryfoundations.reply"
@@ -87,11 +91,5 @@ dependencies {
 
     // Debug & Preview Tooling
     debugImplementation(libs.androidx.ui.tooling)
-<<<<<<< HEAD
     debugImplementation(libs.androidx.ui.test.manifest)
-=======
-    implementation(libs.androidx.ui.test.manifest)
-
-    ksp(libs.androidx.room.compiler)
->>>>>>> refs/remotes/origin/main
 }

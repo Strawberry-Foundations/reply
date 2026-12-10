@@ -8,7 +8,11 @@ plugins {
 
 configure<ApplicationExtension> {
     namespace = "org.strawberryfoundations.wear.reply"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId = "org.strawberryfoundations.reply"
