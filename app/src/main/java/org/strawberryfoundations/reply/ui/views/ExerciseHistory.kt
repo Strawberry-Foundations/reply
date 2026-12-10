@@ -1,7 +1,15 @@
 package org.strawberryfoundations.reply.ui.views
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -10,11 +18,27 @@ import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -27,28 +51,29 @@ import org.strawberryfoundations.reply.room.entities.Exercise
 import org.strawberryfoundations.reply.room.entities.SessionStatus
 import org.strawberryfoundations.reply.room.entities.WorkoutSession
 import org.strawberryfoundations.reply.room.entities.WorkoutSet
+import org.strawberryfoundations.reply.room.entities.formatWeightValue
 import org.strawberryfoundations.reply.room.viewmodels.WorkoutSessionViewModel
 import org.strawberryfoundations.reply.ui.composable.DeleteSessionDialog
 import java.text.SimpleDateFormat
-import java.util.*
+import java.util.Date
+import java.util.Locale
+import kotlin.math.roundToLong
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExerciseHistoryContent(
     exercise: Exercise,
     sessions: List<WorkoutSession>,
     sessionViewModel: WorkoutSessionViewModel,
 ) {
-    val sortedSessions = sessions.sortedByDescending { it.startedAt }
+    val sortedSessions = remember(sessions) { sessions.sortedByDescending { it.startedAt } }
     var sessionToDelete by remember { mutableStateOf<WorkoutSession?>(null) }
-    
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 24.dp)
             .padding(bottom = 32.dp)
     ) {
-        // Header
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -65,31 +90,33 @@ fun ExerciseHistoryContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        
-        Spacer(modifier = Modifier.height(8.dp))
-        
+
+        Spacer(modifier = Modifier.height(6.dp))
+
         Text(
             text = exercise.name,
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        
-        Spacer(modifier = Modifier.height(24.dp))
-        
+
+        Spacer(modifier = Modifier.height(20.dp))
+
         if (sortedSessions.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(200.dp),
+                    .height(180.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
-                        text = "📋",
-                        fontSize = 48.sp
+                    Icon(
+                        imageVector = Icons.Rounded.History,
+                        contentDescription = null,
+                        modifier = Modifier.size(40.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                     )
                     Text(
                         text = stringResource(R.string.no_history_yet),
@@ -103,16 +130,17 @@ fun ExerciseHistoryContent(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(sortedSessions) { session ->
+                items(sortedSessions, key = { it.id }) { session ->
                     SessionHistoryCard(
                         session = session,
+                        weightUnit = exercise.weightUnit,
                         onDelete = { sessionToDelete = it }
                     )
                 }
             }
         }
     }
-    
+
     if (sessionToDelete != null) {
         DeleteSessionDialog(
             onConfirm = {
@@ -127,11 +155,13 @@ fun ExerciseHistoryContent(
 @Composable
 fun SessionHistoryCard(
     session: WorkoutSession,
+    weightUnit: String = "kg",
     onDelete: (WorkoutSession) -> Unit
 ) {
-    val dateFormat = remember { SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()) }
+    val locale = LocalLocale.current.platformLocale
+    val dateFormat = remember(locale) { SimpleDateFormat("dd.MM.yyyy HH:mm", locale) }
     val startDate = remember(session.startedAt) { Date(session.startedAt) }
-    
+
     val sets = remember(session.setsHistory) {
         try {
             Json.decodeFromString<List<WorkoutSet>>(session.setsHistory)
@@ -139,45 +169,44 @@ fun SessionHistoryCard(
             emptyList()
         }
     }
-    
+
     val totalVolume = remember(sets) {
         sets.sumOf { it.weight * it.reps }
     }
-    
+
     val statusIcon = when (session.status) {
         SessionStatus.COMPLETED -> Icons.Rounded.CheckCircle
         SessionStatus.CANCELLED -> Icons.Rounded.Cancel
         SessionStatus.PAUSED -> Icons.Rounded.Pause
         SessionStatus.ACTIVE -> Icons.Rounded.AccessTime
     }
-    
+
     val statusColor = when (session.status) {
         SessionStatus.COMPLETED -> MaterialTheme.colorScheme.primary
         SessionStatus.CANCELLED -> MaterialTheme.colorScheme.error
         SessionStatus.PAUSED -> MaterialTheme.colorScheme.tertiary
         SessionStatus.ACTIVE -> MaterialTheme.colorScheme.secondary
     }
-    
+
     val statusText = when (session.status) {
         SessionStatus.COMPLETED -> stringResource(R.string.status_completed)
         SessionStatus.CANCELLED -> stringResource(R.string.status_cancelled)
         SessionStatus.PAUSED -> stringResource(R.string.status_paused)
         SessionStatus.ACTIVE -> stringResource(R.string.status_active)
     }
-    
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHighest
         ),
-        shape = RoundedCornerShape(16.dp)
+        shape = RoundedCornerShape(18.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp)
         ) {
-            // Header: Datum und Status
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -195,17 +224,13 @@ fun SessionHistoryCard(
                     )
                     Text(
                         text = statusText,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelLarge,
                         color = statusColor,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp
+                        fontWeight = FontWeight.Bold
                     )
                 }
-                
-                IconButton(
-                    onClick = { onDelete(session) },
-                    modifier = Modifier.size(32.dp)
-                ) {
+
+                IconButton(onClick = { onDelete(session) }) {
                     Icon(
                         imageVector = Icons.Rounded.Delete,
                         contentDescription = stringResource(R.string.delete),
@@ -214,69 +239,67 @@ fun SessionHistoryCard(
                     )
                 }
             }
-            
-            Spacer(modifier = Modifier.height(8.dp))
-            
+
             Text(
                 text = dateFormat.format(startDate),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            
+
             Spacer(modifier = Modifier.height(12.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 SessionStatChip(
                     icon = MaterialSymbols.Filled.Weight,
                     label = stringResource(R.string.weight_kg),
-                    value = "%.1f kg".format(session.currentWeight),
+                    value = "${formatWeightValue(session.currentWeight, locale)} $weightUnit",
                     modifier = Modifier.weight(1f)
                 )
 
                 SessionStatChip(
+                    icon = Icons.Rounded.FitnessCenter,
                     label = stringResource(R.string.sets),
                     value = "${session.setsCompleted}",
-                    emoji = "💪",
                     modifier = Modifier.weight(1f)
                 )
             }
-            
-            Spacer(modifier = Modifier.height(8.dp))
-            
+
+            Spacer(modifier = Modifier.height(10.dp))
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 SessionStatChip(
+                    icon = Icons.Rounded.Timer,
                     label = stringResource(R.string.time),
-                    value = formatDuration(session.elapsedSeconds),
-                    emoji = "⏱️",
+                    value = formatDuration(session.elapsedSeconds, locale),
                     modifier = Modifier.weight(1f)
                 )
-                
+
                 SessionStatChip(
+                    icon = Icons.Rounded.Inventory2,
                     label = stringResource(R.string.total_volume),
-                    value = "%.0f kg".format(totalVolume),
-                    emoji = "📦",
+                    value = "${String.format(locale, "%d", totalVolume.roundToLong())} $weightUnit",
                     modifier = Modifier.weight(1f)
                 )
             }
-            
+
             if (sets.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(12.dp))
-                
+                Spacer(modifier = Modifier.height(14.dp))
+
                 Text(
                     text = stringResource(R.string.completed_sets, sets.size),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.Bold
                 )
-                
+
                 Spacer(modifier = Modifier.height(6.dp))
-                
+
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -287,7 +310,7 @@ fun SessionHistoryCard(
                                 .fillMaxWidth()
                                 .background(
                                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    shape = RoundedCornerShape(8.dp)
+                                    shape = RoundedCornerShape(10.dp)
                                 )
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -299,11 +322,11 @@ fun SessionHistoryCard(
                                 fontWeight = FontWeight.Medium
                             )
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "%.1f kg".format(set.weight),
+                                    text = "${formatWeightValue(set.weight, locale)} $weightUnit",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.Bold
@@ -332,8 +355,7 @@ fun SessionStatChip(
     label: String,
     value: String,
     modifier: Modifier = Modifier,
-    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
-    emoji: String? = null
+    icon: ImageVector? = null,
 ) {
     Surface(
         modifier = modifier,
@@ -351,40 +373,34 @@ fun SessionStatChip(
                     modifier = Modifier.size(18.dp),
                     tint = MaterialTheme.colorScheme.primary
                 )
-            } else if (emoji != null) {
-                Text(
-                    text = emoji,
-                    fontSize = 18.sp
-                )
             }
-            
+
             Spacer(modifier = Modifier.height(4.dp))
-            
+
             Text(
                 text = value,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
-            
+
             Text(
                 text = label,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 10.sp
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
 }
 
-fun formatDuration(seconds: Long): String {
+fun formatDuration(seconds: Long, locale: Locale = Locale.getDefault()): String {
     val hours = seconds / 3600
     val minutes = (seconds % 3600) / 60
     val secs = seconds % 60
-    
+
     return when {
-        hours > 0 -> "%d:%02d:%02d".format(hours, minutes, secs)
-        minutes > 0 -> "%d:%02d".format(minutes, secs)
-        else -> "0:%02d".format(secs)
+        hours > 0 -> String.format(locale, "%d:%02d:%02d", hours, minutes, secs)
+        minutes > 0 -> String.format(locale, "%d:%02d", minutes, secs)
+        else -> String.format(locale, "0:%02d", secs)
     }
 }

@@ -2,7 +2,6 @@ package org.strawberryfoundations.reply.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.unit.sp
 import org.strawberryfoundations.reply.ui.theme.font.CustomFont
 import org.strawberryfoundations.reply.ui.theme.font.GoogleSansCode
@@ -13,6 +12,8 @@ val googleSansCode = GoogleSansCode()
 val customFont = CustomFont()
 
 val Typography = Typography(
+    fontFamily = googleSansFlex.labelLargeFontFamily,
+
     displayLarge = TextStyle(
         fontFamily = googleSansFlex.displayFontFamily,
         fontSize = 19.sp,
@@ -31,6 +32,27 @@ val Typography = Typography(
         fontFamily = googleSansFlex.titleMediumFontFamily,
         fontSize = 14.sp,
         lineHeight = 14.sp,
+        letterSpacing = 0.sp,
+    ),
+
+    headlineLarge = TextStyle(
+        fontFamily = googleSansFlex.displayFontFamily,
+        fontSize = 24.sp,
+        lineHeight = 28.sp,
+        letterSpacing = 0.sp,
+    ),
+
+    headlineMedium = TextStyle(
+        fontFamily = googleSansFlex.displayFontFamily,
+        fontSize = 20.sp,
+        lineHeight = 24.sp,
+        letterSpacing = 0.sp,
+    ),
+
+    headlineSmall = TextStyle(
+        fontFamily = googleSansFlex.titleMediumFontFamily,
+        fontSize = 18.sp,
+        lineHeight = 22.sp,
         letterSpacing = 0.sp,
     ),
 

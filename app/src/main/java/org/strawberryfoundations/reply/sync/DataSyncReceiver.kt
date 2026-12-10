@@ -1,6 +1,8 @@
 package org.strawberryfoundations.reply.sync
 
+import android.content.pm.PackageManager
 import android.util.Log
+import com.google.android.gms.wearable.ChannelClient
 import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataEventBuffer
 import com.google.android.gms.wearable.DataMapItem
@@ -9,17 +11,55 @@ import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.Json
 import org.strawberryfoundations.reply.R
-import org.strawberryfoundations.reply.core.SettingsDataStore
-import org.strawberryfoundations.reply.core.model.DbSnapshot
 import org.strawberryfoundations.reply.room.AppDatabase
+import java.io.InputStream
 
 
 class DataSyncReceiver : WearableListenerService() {
-    private val scope = CoroutineScope(Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val channelCallback = object : ChannelClient.ChannelCallback() {
+        override fun onChannelOpened(channel: ChannelClient.Channel) {
+            super.onChannelOpened(channel)
+            if (channel.path == "db-sync-channel") {
+                Wearable.getChannelClient(this@DataSyncReceiver).getInputStream(channel)
+                    .addOnSuccessListener { inputStream: InputStream ->
+                        scope.launch {
+                            try {
+                                inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+                                    val json = reader.readText()
+                                    val applied = SyncMergeHelper.applySnapshotJson(applicationContext, json)
+                                    Log.i(
+                                        "DataSyncReceiver",
+                                        "Applied ${applied.exercisesApplied} exercises and ${applied.sessionsApplied} sessions via channel"
+                                    )
+                                }
+                            } catch (e: Exception) {
+                                Log.e("DataSyncReceiver", "Failed reading sync channel", e)
+                            }
+                        }
+                    }
+                    .addOnFailureListener { e ->
+                        Log.e("DataSyncReceiver", "Failed opening sync channel stream", e)
+                    }
+            }
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        Wearable.getChannelClient(this).registerChannelCallback(channelCallback)
+    }
+
+    override fun onDestroy() {
+        Wearable.getChannelClient(this).unregisterChannelCallback(channelCallback)
+        scope.cancel()
+        super.onDestroy()
+    }
 
     override fun onMessageReceived(messageEvent: MessageEvent) {
         Log.i("DataSyncReceiver", "onMessageReceived: ${messageEvent.path}")
@@ -29,11 +69,16 @@ class DataSyncReceiver : WearableListenerService() {
                 scope.launch {
                     try {
                         val db = AppDatabase.getInstance(applicationContext)
-                        val trainings = db.trainingDao().getAll().first()
-                        val sessions = db.workoutSessionDao().getAll().first()
-                        
-                        val isWatch = packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_WATCH)
-                        DataSyncSender.sendDbSnapshot(applicationContext, trainings, sessions, isFromWearable = isWatch)
+                        val trainings = db.trainingDao().getAllIncludingArchivedOnce()
+                        val sessions = db.workoutSessionDao().getAllOnce()
+
+                        val isWatch = packageManager.hasSystemFeature(PackageManager.FEATURE_WATCH)
+                        DataSyncSender.sendDbSnapshot(
+                            context = applicationContext,
+                            exercises = trainings,
+                            workoutSessions = sessions,
+                            isFromWearable = isWatch
+                        )
                     } catch (e: Exception) {
                         Log.e("DataSyncReceiver", "Failed to send data in response to request", e)
                     }
@@ -75,53 +120,12 @@ class DataSyncReceiver : WearableListenerService() {
                                     result.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
                                         val json = reader.readText()
                                         Log.i("DataSyncReceiver", "Read JSON data: ${json.length} bytes")
-                                        val snapshot: DbSnapshot = Json.decodeFromString(json)
-                                        Log.i("DataSyncReceiver", "Decoded snapshot: ${snapshot.exercises.size} exercises, ${snapshot.workoutSessions.size} sessions")
-                                        
-                                        val db = AppDatabase.getInstance(applicationContext)
-                                        val exerciseDao = db.trainingDao()
-                                        val sessionDao = db.workoutSessionDao()
-
-                                        var exerciseCount = 0
-                                        for (exercise in snapshot.exercises) {
-                                            try {
-                                                exerciseDao.insert(exercise)
-                                                exerciseCount++
-                                            } catch (_: Exception) {
-                                                try {
-                                                    exerciseDao.update(exercise)
-                                                    exerciseCount++
-                                                } catch (e2: Exception) {
-                                                    Log.e("DataSyncReceiver", "Failed to insert/update exercise ${exercise.id}", e2)
-                                                }
-                                            }
-                                        }
-                                        
-                                        var sessionCount = 0
-                                        for (session in snapshot.workoutSessions) {
-                                            try {
-                                                sessionDao.insert(session)
-                                                sessionCount++
-                                            } catch (_: Exception) {
-                                                try {
-                                                    sessionDao.update(session)
-                                                    sessionCount++
-                                                } catch (e2: Exception) {
-                                                    Log.e("DataSyncReceiver", "Failed to insert/update session ${session.id}", e2)
-                                                }
-                                            }
-                                        }
-                                        
+                                        val applied = SyncMergeHelper.applySnapshotJson(applicationContext, json)
                                         val source = if (path == "/db-sync-from-wearable") "Wearable" else "Phone/Other"
-                                        Log.i("DataSyncReceiver", "Successfully applied $exerciseCount exercises and $sessionCount sessions from $source")
-                                        
-                                        // Update last sync time
-                                        try {
-                                            val settings = SettingsDataStore(applicationContext)
-                                            settings.updateSettings { it.copy(lastSync = System.currentTimeMillis()) }
-                                        } catch (e: Exception) {
-                                            Log.w("DataSyncReceiver", "Failed to update lastSync", e)
-                                        }
+                                        Log.i(
+                                            "DataSyncReceiver",
+                                            "Successfully applied ${applied.exercisesApplied} exercises and ${applied.sessionsApplied} sessions from $source"
+                                        )
                                     }
                                 } catch (e: Exception) {
                                     Log.e("DataSyncReceiver", "Failed to apply snapshot", e)

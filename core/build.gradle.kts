@@ -1,0 +1,61 @@
+import com.android.build.api.dsl.LibraryExtension
+
+plugins {
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.kotlin.serialization)
+}
+
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
+configure<LibraryExtension> {
+    namespace = "org.strawberryfoundations.reply.core"
+    compileSdk = 37
+
+    defaultConfig {
+        minSdk = 33
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        compose = true
+    }
+}
+
+kotlin {
+    jvmToolchain(17)
+}
+
+dependencies {
+    val composeBom = platform(libs.androidx.compose.bom)
+    implementation(composeBom)
+    implementation(libs.androidx.ui)
+    implementation(libs.androidx.ui.graphics)
+
+    // DataStore
+    api(libs.androidx.datastore.core)
+    api(libs.androidx.datastore.preferences)
+
+    // Room database
+    api(libs.androidx.room.ktx)
+    api(libs.androidx.room.runtime)
+    ksp(libs.androidx.room.compiler)
+
+    // Lifecycle & ViewModel
+    api(libs.androidx.lifecycle.runtime.ktx)
+    api(libs.androidx.lifecycle.viewmodel.compose)
+
+    // Serialization & Coroutines
+    api(libs.kotlinx.serialization.json)
+    api(libs.kotlinx.coroutines.android)
+
+    // Wearable Data Layer
+    api(libs.wear.gms.playservices)
+}

@@ -12,9 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -41,26 +39,21 @@ private fun getTagColor(tag: String?): Color {
 
 @Composable
 fun ChangelogView() {
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 12.dp),
-            contentPadding = innerPadding,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            // Changelog entries
-            items(Changelog.entries) { entry ->
-                ChangelogCard(entry)
-            }
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 12.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Changelog entries
+        items(Changelog.entries) { entry ->
+            ChangelogCard(entry)
+        }
 
-            // Bottom spacer
-            item {
-                Spacer(modifier = Modifier.height(16.dp))
-            }
+        // Bottom spacer
+        item {
+            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }

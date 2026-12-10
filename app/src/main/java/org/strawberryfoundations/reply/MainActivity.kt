@@ -1,40 +1,30 @@
 package org.strawberryfoundations.reply
 
-import org.strawberryfoundations.reply.ui.views.ExerciseDetail
-import android.annotation.SuppressLint
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.ExperimentalAnimationApi
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.Image
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ContainedLoadingIndicator
@@ -42,7 +32,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarDefaults
@@ -50,7 +39,6 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -59,15 +47,13 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -80,9 +66,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.strawberryfoundations.material.symbols.MaterialSymbols
 import org.strawberryfoundations.material.symbols.filled.DevicesWearables
@@ -90,20 +73,18 @@ import org.strawberryfoundations.material.symbols.filled.Exercise
 import org.strawberryfoundations.material.symbols.outlined.DevicesWearables
 import org.strawberryfoundations.material.symbols.outlined.Exercise
 import org.strawberryfoundations.reply.core.AppSettings
-import org.strawberryfoundations.reply.core.AvatarCache
 import org.strawberryfoundations.reply.core.SettingsDataStore
-import org.strawberryfoundations.reply.core.getUserDataFlow
-import org.strawberryfoundations.reply.core.model.UserPreferences
 import org.strawberryfoundations.reply.room.viewmodels.ExerciseViewModel
 import org.strawberryfoundations.reply.room.viewmodels.WorkoutSessionViewModel
+import org.strawberryfoundations.reply.service.SessionManager
+import org.strawberryfoundations.reply.core.util.darkenColor
+import org.strawberryfoundations.reply.core.util.hexToColor
 import org.strawberryfoundations.reply.ui.theme.AppTheme
-import org.strawberryfoundations.reply.ui.theme.darkenColor
-import org.strawberryfoundations.reply.ui.theme.hexToColor
 import org.strawberryfoundations.reply.ui.views.ActiveExercise
 import org.strawberryfoundations.reply.ui.views.ChangelogView
 import org.strawberryfoundations.reply.ui.views.DebugView
 import org.strawberryfoundations.reply.ui.views.DeviceView
-import org.strawberryfoundations.reply.ui.views.ProfileView
+import org.strawberryfoundations.reply.ui.views.ExerciseDetail
 import org.strawberryfoundations.reply.ui.views.SettingsView
 import org.strawberryfoundations.reply.ui.views.TrainingView
 
@@ -115,7 +96,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        window.decorView.setBackgroundColor(android.graphics.Color.BLACK)
         appSettings = SettingsDataStore(applicationContext)
 
         setContent {
@@ -143,10 +123,8 @@ fun MainViewWithPersistence(appSettings: SettingsDataStore) {
 }
 
 // Composable: MainView
-@SuppressLint("UnusedMaterial3ScaffoldPaddingParameter")
 @OptIn(
     ExperimentalMaterial3Api::class,
-    ExperimentalAnimationApi::class,
     ExperimentalMaterial3ExpressiveApi::class
 )
 @Composable
@@ -157,25 +135,8 @@ fun MainView(
     sessionViewModel: WorkoutSessionViewModel = viewModel(),
 ) {
     val context = LocalContext.current
-    val imageLoader = remember { AvatarCache.getImageLoader(context) }
-    var userData by remember { mutableStateOf<UserPreferences?>(null) }
 
-    // Retrieve user data from datastore
-    LaunchedEffect(Unit) {
-        userData = try {
-            val prefs = getUserDataFlow(context).first()
-            if (prefs.username.isNotBlank()) {
-                prefs
-            } else {
-                null
-            }
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    var selectedItem by remember { mutableIntStateOf(0) }
-    var showProfile by remember { mutableStateOf(false) }
+    var selectedItem by rememberSaveable { mutableIntStateOf(0) }
     val navController = rememberNavController()
 
     var hasNavigatedToSession by remember { mutableStateOf(false) }
@@ -190,7 +151,7 @@ fun MainView(
             } else {
                 val currentSession = sessionViewModel.activeSession.value
                 if (currentSession != null && !hasNavigatedToSession) {
-                    org.strawberryfoundations.reply.service.SessionManager.bindService(context)
+                    SessionManager.bindService(context)
                     navController.navigate("activeExercise/${currentSession.id}")
                     hasNavigatedToSession = true
                 }
@@ -217,11 +178,6 @@ fun MainView(
 
     val navBarColor = NavigationBarDefaults.containerColor
 
-    BackHandler(enabled = showProfile) {
-        showProfile = false
-    }
-
-    // Navigation host
     NavHost(
         navController = navController,
         startDestination = "main",
@@ -229,236 +185,164 @@ fun MainView(
             .fillMaxSize()
             .background(color = MaterialTheme.colorScheme.background),
         enterTransition = {
-            fadeIn(tween(300)) + slideInHorizontally(
+            fadeIn(tween(260)) + slideInHorizontally(
                 initialOffsetX = { it / 8 },
-                animationSpec = tween(300)
+                animationSpec = tween(260)
             )
         },
         exitTransition = {
-            fadeOut(tween(300)) + slideOutHorizontally(
+            fadeOut(tween(260)) + slideOutHorizontally(
                 targetOffsetX = { -it / 10 },
-                animationSpec = tween(300)
+                animationSpec = tween(260)
             )
         },
         popEnterTransition = {
-            fadeIn(tween(300)) + slideInHorizontally(
+            fadeIn(tween(260)) + slideInHorizontally(
                 initialOffsetX = { -it / 8 },
-                animationSpec = tween(300)
+                animationSpec = tween(260)
             )
         },
         popExitTransition = {
-            fadeOut(tween(300)) + slideOutHorizontally(
+            fadeOut(tween(260)) + slideOutHorizontally(
                 targetOffsetX = { it / 10 },
-                animationSpec = tween(300)
+                animationSpec = tween(260)
             )
         }
     ) {
         // Navigation Route: main
         composable("main") {
-            // Main Scaffold
-            Box(modifier = Modifier.fillMaxSize()) {
-                Scaffold(
-                    modifier = Modifier.fillMaxSize(),
-                    containerColor = MaterialTheme.colorScheme.background,
-                    topBar = {
-                        // Top App Bar
-                        CenterAlignedTopAppBar(
-                            navigationIcon = {
-                                AnimatedContent(
-                                    targetState = selectedItem,
-                                ) { index ->
-                                    Icon(
-                                        imageVector = selectedIcons[index],
-                                        contentDescription = items[index],
-                                        modifier = Modifier
-                                            .padding(start = 16.dp, end = 16.dp)
-                                            .size(26.dp),
-                                    )
-                                }
-                            },
-                            title = {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.Center
-                                ) {
-                                    AnimatedContent(
-                                        targetState = selectedItem,
-                                    ) { index ->
-                                        if (selectedItem == 0) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.Center
-                                            ) {
-                                                Text(
-                                                    text = "Reply",
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                    fontSize = 24.sp
-                                                )
-                                                Text(
-                                                    text = "+",
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                    fontSize = 24.sp,
-                                                    color = MaterialTheme.colorScheme.primary
-                                                )
-                                            }
-                                        }
-                                        else {
-                                            Text(
-                                                text = items[index],
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontSize = 24.sp
-                                            )
-                                        }
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = MaterialTheme.colorScheme.background,
+                topBar = {
+                    CenterAlignedTopAppBar(
+                        navigationIcon = {
+                            AnimatedContent(
+                                targetState = selectedItem,
+                                label = "topBarIcon"
+                            ) { index ->
+                                Icon(
+                                    imageVector = selectedIcons[index],
+                                    contentDescription = items[index],
+                                    modifier = Modifier
+                                        .padding(start = 16.dp, end = 12.dp)
+                                        .size(24.dp),
+                                )
+                            }
+                        },
+                        title = {
+                            AnimatedContent(
+                                targetState = selectedItem,
+                                transitionSpec = {
+                                    fadeIn(tween(200)) togetherWith fadeOut(tween(150))
+                                },
+                                label = "topBarTitle"
+                            ) { index ->
+                                if (index == 0) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = "Reply",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontSize = 24.sp
+                                        )
+                                        Text(
+                                            text = "+",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontSize = 24.sp,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
                                     }
-                                }
-                            },
-                            actions = {
-                                /* IconButton(onClick = { showProfile = true }) {
-                                    AsyncImage(
-                                        model = ImageRequest.Builder(context)
-                                            .data(data = userData?.profilePictureUrl)
-                                            .memoryCacheKey(key = userData?.username ?: "default")
-                                            .diskCacheKey(key = userData?.username ?: "default")
-                                            .crossfade(enable = true)
-                                            .build(),
-                                        contentDescription = stringResource(R.string.profile_picture),
-                                        imageLoader = imageLoader,
-                                        modifier = Modifier
-                                            .size(size = 38.dp)
-                                            .clip(shape = MaterialShapes.Cookie9Sided.toShape()),
-                                        contentScale = ContentScale.Crop,
-                                        placeholder = painterResource(R.drawable.ic_launcher),
-                                        error = painterResource(R.drawable.ic_launcher)
-                                    )
-                                } */
-                                IconButton(onClick = { }) {
-                                    Image(
-                                        painter = painterResource(R.drawable.ic_launcher),
-                                        contentDescription = null,
-                                    )
-                                }
-                            },
-                            colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = navBarColor,
-                                scrolledContainerColor = navBarColor
-                            )
-                        )
-                    },
-                    bottomBar = {
-                        NavigationBar(
-                            containerColor = navBarColor,
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 5.dp),
-                            ) {
-                                items.forEachIndexed { index, item ->
-                                    NavigationBarItem(
-                                        modifier = Modifier.padding(horizontal = 6.dp),
-                                        icon = {
-                                            Icon(
-                                                imageVector = if (selectedItem == index) selectedIcons[index] else unselectedIcons[index],
-                                                contentDescription = item
-                                            )
-                                        },
-                                        label = {
-                                            Text(
-                                                text = item,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontSize = 13.sp,
-                                                textAlign = TextAlign.Center,
-                                                maxLines = if (index == 0) 2 else 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        },
-                                        selected = selectedItem == index,
-                                        onClick = { selectedItem = index },
+                                } else {
+                                    Text(
+                                        text = items[index],
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontSize = 22.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
-                        }
-                    },
-                ) { innerPadding ->
-                    // Main pages
-                    AnimatedContent(
-                        targetState = selectedItem,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.background)
-                    ) { index ->
-                        Column(modifier = Modifier.padding(innerPadding)) {
-                            when (index) {
-                                0 -> TrainingView(
-                                    settings = settings,
-                                    onExerciseClick = { exerciseId ->
-                                        navController.navigate("exerciseDetail/$exerciseId")
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = navBarColor,
+                            scrolledContainerColor = navBarColor
+                        )
+                    )
+                },
+                bottomBar = {
+                    NavigationBar(
+                        containerColor = navBarColor,
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp),
+                        ) {
+                            items.forEachIndexed { index, item ->
+                                NavigationBarItem(
+                                    modifier = Modifier.padding(horizontal = 4.dp),
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selectedItem == index) {
+                                                selectedIcons[index]
+                                            } else {
+                                                unselectedIcons[index]
+                                            },
+                                            contentDescription = item
+                                        )
                                     },
-                                    onActiveSessionClick = { exerciseId ->
-                                        navController.navigate("activeExercise/$exerciseId")
-                                    }
-                                )
-                                1 -> DeviceView(
-                                    settings = settings
-                                )
-                                2 -> SettingsView(
-                                    settings = settings,
-                                    onSettingsChange = onSettingsChange,
-                                    onDebugClick = {
-                                        navController.navigate("debug")
+                                    label = {
+                                        Text(
+                                            text = item,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontSize = 12.sp,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     },
-                                    onChangelogClick = {
-                                        navController.navigate("changelog")
-                                    }
+                                    selected = selectedItem == index,
+                                    onClick = { selectedItem = index },
                                 )
                             }
                         }
                     }
-                }
-
-                // Profile page overlay
-                AnimatedVisibility(
-                    visible = showProfile,
-                    enter = slideInHorizontally(
-                        initialOffsetX = { it },
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = Spring.StiffnessLow
+                },
+            ) { innerPadding ->
+                AnimatedContent(
+                    targetState = selectedItem,
+                    transitionSpec = {
+                        fadeIn(tween(200)) togetherWith fadeOut(tween(150))
+                    },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .background(MaterialTheme.colorScheme.background),
+                    label = "mainTabContent"
+                ) { index ->
+                    when (index) {
+                        0 -> TrainingView(
+                            settings = settings,
+                            onExerciseClick = { exerciseId ->
+                                navController.navigate("exerciseDetail/$exerciseId")
+                            },
+                            onActiveSessionClick = { exerciseId ->
+                                navController.navigate("activeExercise/$exerciseId")
+                            }
                         )
-                    ),
-                    exit = slideOutHorizontally(
-                        targetOffsetX = { it },
-                        animationSpec = tween(300)
-                    )
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.background)
-                            .padding(WindowInsets.statusBars.asPaddingValues())
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(top = 64.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            ProfileView()
-                        }
-
-                        IconButton(
-                            onClick = { showProfile = false },
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "Close",
-                                modifier = Modifier.size(28.dp),
-                                tint = MaterialTheme.colorScheme.onBackground
-                            )
-                        }
+                        1 -> DeviceView(
+                            settings = settings
+                        )
+                        2 -> SettingsView(
+                            settings = settings,
+                            onSettingsChange = onSettingsChange,
+                            onDebugClick = {
+                                navController.navigate("debug")
+                            },
+                            onChangelogClick = {
+                                navController.navigate("changelog")
+                            }
+                        )
                     }
                 }
             }
@@ -473,11 +357,6 @@ fun MainView(
             val trainings by exerciseViewModel.trainings.collectAsState()
             val exercise = trainings.firstOrNull { it.id == exerciseId }
 
-            val cardColor = darkenColor(hexToColor(exercise?.color ?: ""), 0.55f)
-            val textColor = remember(cardColor) {
-                if (cardColor.luminance() > 0.55f) Color.Black else Color.White
-            }
-
             if (exercise == null) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     ContainedLoadingIndicator()
@@ -485,47 +364,54 @@ fun MainView(
                 return@composable
             }
 
-            Box(modifier = Modifier.fillMaxSize()) {
-                Scaffold(
-                    modifier = Modifier.fillMaxSize(),
-                    topBar = {
-                        CenterAlignedTopAppBar(
-                            navigationIcon = {
-                                IconButton(onClick = { navController.popBackStack() }) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                        contentDescription = stringResource(R.string.back),
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
-                            },
-                            title = {
-                                Text(
-                                    text = stringResource(R.string.workout),
-                                    // text = getExerciseGroupEmoji(exercise.group).repeat(7),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontSize = 22.sp
+            val rawCardColor = hexToColor(exercise.color)
+            val appBarColor = remember(rawCardColor) { darkenColor(rawCardColor, 0.55f) }
+            val textColor = remember(appBarColor) {
+                if (appBarColor.luminance() > 0.5f) Color.Black else Color.White
+            }
+
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = MaterialTheme.colorScheme.background,
+                topBar = {
+                    CenterAlignedTopAppBar(
+                        navigationIcon = {
+                            IconButton(onClick = { navController.popBackStack() }) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = stringResource(R.string.back),
+                                    modifier = Modifier.size(24.dp)
                                 )
-                            },
-                            colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = cardColor,
-                                titleContentColor = textColor
-                            )
-                        )
-                    }
-                ) { innerPadding ->
-                    Column(modifier = Modifier.padding(innerPadding)) {
-                        ExerciseDetail(
-                            exercise = exercise,
-                            onStartTraining = { exerciseToStart ->
-                                navController.navigate("activeExercise/${exerciseToStart.id}")
-                            },
-                            settings = settings,
-                            onExerciseDelete = {
-                                navController.navigate("main")
                             }
+                        },
+                        title = {
+                            Text(
+                                text = exercise.name,
+                                style = MaterialTheme.typography.titleLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = appBarColor,
+                            titleContentColor = textColor,
+                            navigationIconContentColor = textColor,
+                            actionIconContentColor = textColor
                         )
-                    }
+                    )
+                }
+            ) { innerPadding ->
+                Column(modifier = Modifier.padding(innerPadding)) {
+                    ExerciseDetail(
+                        exercise = exercise,
+                        onStartTraining = { exerciseToStart ->
+                            navController.navigate("activeExercise/${exerciseToStart.id}")
+                        },
+                        settings = settings,
+                        onExerciseDelete = {
+                            navController.popBackStack()
+                        }
+                    )
                 }
             }
         }
@@ -536,7 +422,7 @@ fun MainView(
             arguments = listOf(navArgument("exerciseId") { type = NavType.LongType })
         ) { backStackEntry ->
             val exerciseId = backStackEntry.arguments?.getLong("exerciseId") ?: 0L
-            
+
             ActiveExercise(
                 sessionId = exerciseId,
                 settings = settings,
@@ -550,24 +436,45 @@ fun MainView(
         }
 
         // Navigation Route: debug
-        composable(
-            route = "debug",
-        ) {
+        composable(route = "debug") {
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
-            ) {
-                DebugView(
-                    exerciseVm = viewModel()
-                )
+                containerColor = MaterialTheme.colorScheme.background,
+                topBar = {
+                    CenterAlignedTopAppBar(
+                        navigationIcon = {
+                            IconButton(onClick = { navController.popBackStack() }) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = stringResource(R.string.back),
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        },
+                        title = {
+                            Text(
+                                text = stringResource(R.string.debug_sessions_title),
+                                style = MaterialTheme.typography.titleLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    )
+                }
+            ) { innerPadding ->
+                Box(modifier = Modifier.padding(innerPadding)) {
+                    DebugView(
+                        exerciseVm = viewModel()
+                    )
+                }
             }
         }
 
         // Navigation Route: changelog
-        composable(
-            route = "changelog",
-        ) {
+        composable(route = "changelog") {
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
+                containerColor = MaterialTheme.colorScheme.background,
                 topBar = {
                     CenterAlignedTopAppBar(
                         navigationIcon = {
@@ -582,20 +489,17 @@ fun MainView(
                         title = {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(vertical = 16.dp)
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Newspaper,
-                                    contentDescription = stringResource(R.string.whats_new),
-                                    modifier = Modifier
-                                        .padding(end = 12.dp)
-                                        .size(28.dp),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(24.dp),
                                     tint = MaterialTheme.colorScheme.primary
                                 )
                                 Text(
                                     text = stringResource(R.string.whats_new),
-                                    style = MaterialTheme.typography.displayLarge,
-                                    fontSize = 28.sp,
+                                    style = MaterialTheme.typography.titleLarge,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                             }
@@ -603,7 +507,7 @@ fun MainView(
                     )
                 }
             ) { innerPadding ->
-                Column(modifier = Modifier.padding(innerPadding)) {
+                Box(modifier = Modifier.padding(innerPadding)) {
                     ChangelogView()
                 }
             }
@@ -611,7 +515,6 @@ fun MainView(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Preview(showSystemUi = true)
 @Composable
 fun DefaultPreview() {

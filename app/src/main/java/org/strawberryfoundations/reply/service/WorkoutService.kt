@@ -253,9 +253,9 @@ class WorkoutService : Service() {
     
     fun startRest(seconds: Int = DEFAULT_REST_TIME) {
         val session = _currentSession.value ?: return
-        
+
         _restTimeRemaining.value = seconds
-        
+
         serviceScope.launch {
             val updated = session.copy(
                 isResting = true,
@@ -268,7 +268,72 @@ class WorkoutService : Service() {
             updateNotification()
         }
     }
-    
+
+    fun addRestTime(extraSeconds: Int = 15) {
+        val session = _currentSession.value ?: return
+        val newRemaining = (_restTimeRemaining.value + extraSeconds).coerceAtLeast(0)
+        _restTimeRemaining.value = newRemaining
+
+        serviceScope.launch {
+            val updated = session.copy(
+                isResting = newRemaining > 0,
+                restTimerSeconds = maxOf(session.restTimerSeconds, newRemaining),
+                updatedAt = System.currentTimeMillis()
+            )
+            database.workoutSessionDao().update(updated)
+            _currentSession.value = updated
+            if (newRemaining > 0 && restTimerJob?.isActive != true) {
+                startRestTimer()
+            }
+            updateNotification()
+        }
+    }
+
+    fun skipRest() {
+        val session = _currentSession.value ?: return
+        restTimerJob?.cancel()
+        _restTimeRemaining.value = 0
+
+        serviceScope.launch {
+            val updated = session.copy(
+                isResting = false,
+                restTimerSeconds = 0,
+                updatedAt = System.currentTimeMillis()
+            )
+            database.workoutSessionDao().update(updated)
+            _currentSession.value = updated
+            updateNotification()
+        }
+    }
+
+    fun removeSet(setNumber: Int) {
+        val session = _currentSession.value ?: return
+
+        serviceScope.launch {
+            val setsHistory = try {
+                Json.decodeFromString<List<WorkoutSet>>(session.setsHistory).toMutableList()
+            } catch (_: Exception) {
+                mutableListOf()
+            }
+
+            val removed = setsHistory.removeAll { it.setNumber == setNumber }
+            if (!removed) return@launch
+
+            val renumbered = setsHistory.mapIndexed { index, set ->
+                set.copy(setNumber = index + 1)
+            }
+
+            val updated = session.copy(
+                setsCompleted = renumbered.size,
+                setsHistory = Json.encodeToString(renumbered),
+                updatedAt = System.currentTimeMillis()
+            )
+            database.workoutSessionDao().update(updated)
+            _currentSession.value = updated
+            updateNotification()
+        }
+    }
+
     fun updateWeight(newWeight: Double) {
         val session = _currentSession.value ?: return
         

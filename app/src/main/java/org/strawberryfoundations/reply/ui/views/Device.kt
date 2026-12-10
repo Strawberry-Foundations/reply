@@ -1,6 +1,7 @@
 package org.strawberryfoundations.reply.ui.views
 
 import android.annotation.SuppressLint
+import android.content.pm.PackageManager
 import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,7 +35,8 @@ import androidx.compose.material.icons.rounded.Watch
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -53,10 +56,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -64,7 +69,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.android.gms.wearable.Node
 import com.google.android.gms.wearable.Wearable
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.strawberryfoundations.reply.R
@@ -81,7 +85,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @SuppressLint("LocalContextGetResourceValueCall", "UnusedMaterial3ScaffoldPaddingParameter")
 @Composable
 fun DeviceView(
@@ -97,6 +101,7 @@ fun DeviceView(
 
     val scope = rememberCoroutineScope()
     val isSending = remember { mutableStateOf(false) }
+    val isRequesting = remember { mutableStateOf(false) }
     val isLoadingNodes = remember { mutableStateOf(false) }
     val nodesState = remember { mutableStateOf<List<Node>>(emptyList()) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -115,25 +120,48 @@ fun DeviceView(
 
     val pullState = rememberPullToRefreshState()
 
-    LaunchedEffect( Unit ) {
-        scope.launch {
-            isLoadingNodes.value = true
-            try {
-                val nodeClient = Wearable.getNodeClient(context)
-                nodeClient.connectedNodes
-                    .addOnSuccessListener { nodes ->
-                        nodesState.value = nodes
-                        isLoadingNodes.value = false
+    fun refreshNodes(showResultSnackbar: Boolean) {
+        isLoadingNodes.value = true
+        try {
+            val nodeClient = Wearable.getNodeClient(context)
+            nodeClient.connectedNodes
+                .addOnSuccessListener { nodes ->
+                    nodesState.value = nodes
+                    isLoadingNodes.value = false
+                    if (showResultSnackbar) {
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                context.getString(R.string.found_nodes, nodes.size)
+                            )
+                        }
                     }
-                    .addOnFailureListener { e ->
-                        isLoadingNodes.value = false
-                        Log.w("DeviceView", "Failed listing nodes", e)
+                }
+                .addOnFailureListener { e ->
+                    isLoadingNodes.value = false
+                    Log.w("DeviceView", "Failed listing nodes", e)
+                    if (showResultSnackbar) {
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                context.getString(R.string.failed_listing_nodes, e.message ?: "")
+                            )
+                        }
                     }
-            } catch (e: Exception) {
-                isLoadingNodes.value = false
-                Log.w("DeviceView", "Error while checking nodes", e)
+                }
+        } catch (e: Exception) {
+            isLoadingNodes.value = false
+            Log.w("DeviceView", "Error while checking nodes", e)
+            if (showResultSnackbar) {
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        context.getString(R.string.error_colon, e.message ?: "")
+                    )
+                }
             }
         }
+    }
+
+    LaunchedEffect(Unit) {
+        refreshNodes(showResultSnackbar = false)
     }
 
     LaunchedEffect(Unit) {
@@ -142,36 +170,18 @@ fun DeviceView(
         }
     }
 
+    val isSyncBusy = isSending.value || isRequesting.value
+    val hasConnectedNodes = nodesState.value.isNotEmpty()
+
     Scaffold(
         containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0),
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
     ) { _ ->
         PullToRefreshBox(
             modifier = Modifier.fillMaxSize(),
             isRefreshing = isLoadingNodes.value,
-            onRefresh = {
-                scope.launch {
-                    isLoadingNodes.value = true
-                    try {
-                        val nodeClient = Wearable.getNodeClient(context)
-                        nodeClient.connectedNodes
-                            .addOnSuccessListener { nodes ->
-                                nodesState.value = nodes
-                                isLoadingNodes.value = false
-                                scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.found_nodes, nodes.size)) }
-                            }
-                            .addOnFailureListener { e ->
-                                isLoadingNodes.value = false
-                                Log.w("DeviceView", "Failed listing nodes", e)
-                                scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.failed_listing_nodes, e.message ?: "")) }
-                            }
-                    } catch (e: Exception) {
-                        isLoadingNodes.value = false
-                        Log.w("DeviceView", "Error while checking nodes", e)
-                        scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.error_colon, e.message ?: "")) }
-                    }
-                }
-            },
+            onRefresh = { refreshNodes(showResultSnackbar = true) },
             state = pullState,
             indicator = {
                 PullToRefreshDefaults.LoadingIndicator(
@@ -184,218 +194,175 @@ fun DeviceView(
             },
         ) {
             LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(start = 16.dp, bottom = 6.dp, top = 16.dp, end = 16.dp),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // Statistics
                 item {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.BarChart,
-                            contentDescription = stringResource(id = R.string.statistics),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-
-                        Text(
-                            text = stringResource(id = R.string.statistics),
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
+                    DeviceSectionHeader(
+                        icon = Icons.Rounded.BarChart,
+                        title = stringResource(id = R.string.statistics)
+                    )
                 }
-
-                item { Spacer(modifier = Modifier.height(6.dp)) }
 
                 item {
                     Card(
-                        modifier = Modifier.fillMaxWidth()
-                            .padding(vertical = 16.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(24.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                        )
                     ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
                                     text = stringResource(R.string.workouts),
-                                    style = MaterialTheme.typography.labelLarge,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
                                     text = workoutCount.toString(),
                                     style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
                                     text = stringResource(R.string.sessions),
-                                    style = MaterialTheme.typography.labelLarge,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
                                     text = sessionCount.toString(),
                                     style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                         }
                     }
                 }
 
-
-                item { Spacer(modifier = Modifier.height(12.dp)) }
-
                 // Device & Sync
                 item {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Sync,
-                            contentDescription = stringResource(id = R.string.device_sync_title),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-
-                        Text(
-                            text = stringResource(id = R.string.device_sync_title),
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            overflow = TextOverflow.Ellipsis,
-                            maxLines = 1
-                        )
-                    }
-                }
-
-                item { Spacer(modifier = Modifier.height(6.dp)) }
-
-                item {
-                    Text(
-                        modifier = Modifier.padding(vertical = 16.dp),
-                        text = stringResource(id = R.string.device_sync_description),
-                        style = MaterialTheme.typography.bodyMedium,
-                        lineHeight = 16.sp,
+                    Spacer(modifier = Modifier.height(4.dp))
+                    DeviceSectionHeader(
+                        icon = Icons.Rounded.Sync,
+                        title = stringResource(id = R.string.device_sync_title)
                     )
                 }
 
-                item { Spacer(modifier = Modifier.height(12.dp)) }
+                item {
+                    Text(
+                        text = stringResource(id = R.string.device_sync_description),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        lineHeight = 20.sp,
+                    )
+                }
 
                 // Device & Sync statistics
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(24.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                        )
                     ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Info,
                                     contentDescription = stringResource(id = R.string.info),
                                     tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
                                 )
-                                Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = stringResource(id = R.string.device_status),
-                                    style = MaterialTheme.typography.displayMedium,
+                                    style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.primary,
-                                    fontSize = 17.sp,
-                                    modifier = Modifier.padding(start = 4.dp)
                                 )
                             }
 
-                            Spacer(modifier = Modifier.height(8.dp))
-
                             Row(
                                 horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
                                     text = stringResource(id = R.string.last_db_sync),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontSize = 15.sp,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
                                     text = lastSyncText,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    fontSize = 15.sp,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
 
-                            Spacer(modifier = Modifier.height(4.dp))
-
                             Row(
                                 horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
                                     text = stringResource(id = R.string.nodes_discovered),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontSize = 15.sp,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
                                     text = "${nodesState.value.size}",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    fontSize = 15.sp,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                         }
                     }
                 }
 
-                item { Spacer(modifier = Modifier.height(12.dp)) }
-
                 // Actions
                 item {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(4.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        // Search nearby devices
                         Button(
-                            onClick = {
-                                scope.launch {
-                                    isLoadingNodes.value = true
-                                    try {
-                                        val nodeClient = Wearable.getNodeClient(context)
-                                        nodeClient.connectedNodes
-                                            .addOnSuccessListener { nodes ->
-                                                nodesState.value = nodes
-                                                isLoadingNodes.value = false
-                                                scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.found_nodes, nodes.size)) }
-                                            }
-                                            .addOnFailureListener { e ->
-                                                isLoadingNodes.value = false
-                                                scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.failed_listing_nodes, e.message ?: "")) }
-                                            }
-                                    } catch (e: Exception) {
-                                        isLoadingNodes.value = false
-                                        scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.error_colon, e.message ?: "")) }
-                                    }
-                                }
-                            },
+                            onClick = { refreshNodes(showResultSnackbar = true) },
+                            enabled = !isLoadingNodes.value && !isSyncBusy,
                             modifier = Modifier.fillMaxWidth(),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                             ),
-                            shape = RoundedCornerShape(24.dp)
+                            shape = RoundedCornerShape(24.dp),
+                            contentPadding = PaddingValues(vertical = 14.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Refresh,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )
-                            Spacer(modifier = Modifier.width(12.dp))
+                            Spacer(modifier = Modifier.width(10.dp))
                             Text(
                                 text = stringResource(R.string.refresh_devices),
                                 style = MaterialTheme.typography.labelLarge
@@ -412,65 +379,105 @@ fun DeviceView(
                                         isSending.value = true
                                         try {
                                             val db = AppDatabase.getInstance(context)
-                                            val trainings = withContext(Dispatchers.IO) { db.trainingDao().getAll().first() }
-                                            val sessions = withContext(Dispatchers.IO) { db.workoutSessionDao().getAll().first() }
+                                            val trainings = withContext(Dispatchers.IO) { db.trainingDao().getAllIncludingArchivedOnce() }
+                                            val sessions = withContext(Dispatchers.IO) { db.workoutSessionDao().getAllOnce() }
 
                                             if (trainings.isNotEmpty() || sessions.isNotEmpty()) {
-                                                val isWatch = context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_WATCH)
+                                                val isWatch = context.packageManager.hasSystemFeature(PackageManager.FEATURE_WATCH)
                                                 DataSyncSender.sendDbSnapshot(context, trainings, sessions, isFromWearable = isWatch)
-                                                scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.db_snapshot_queued)) }
+                                                snackbarHostState.showSnackbar(context.getString(R.string.db_snapshot_queued))
                                             } else {
-                                                scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.no_trainings_to_send)) }
+                                                snackbarHostState.showSnackbar(context.getString(R.string.no_trainings_to_send))
                                             }
                                         } catch (e: Exception) {
-                                            scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.send_failed, e.message ?: "")) }
+                                            snackbarHostState.showSnackbar(context.getString(R.string.send_failed, e.message ?: ""))
                                         } finally {
                                             isSending.value = false
                                         }
                                     }
                                 },
+                                enabled = !isSyncBusy && hasConnectedNodes,
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(20.dp),
                                 contentPadding = PaddingValues(vertical = 16.dp)
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Icon(Icons.Rounded.Upload, contentDescription = null)
-                                    Spacer(modifier = Modifier.height(4.dp))
+                                    if (isSending.value) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(24.dp),
+                                            strokeWidth = 2.5.dp
+                                        )
+                                    } else {
+                                        Icon(Icons.Rounded.Upload, contentDescription = null)
+                                    }
+                                    Spacer(modifier = Modifier.height(6.dp))
                                     Text(
-                                        text = stringResource(R.string.to_watch),
-                                        style = MaterialTheme.typography.labelSmall
+                                        text = if (isSending.value) {
+                                            stringResource(R.string.syncing)
+                                        } else {
+                                            stringResource(R.string.to_watch)
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
 
                             FilledTonalButton(
                                 onClick = {
-                                    scope.launch {
-                                        try {
-                                            DataSyncRequestor.requestSyncFromWearable(
-                                                context = context,
-                                                onSuccess = {
-                                                    scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.sync_request_sent)) }
-                                                },
-                                                onFailure = { e ->
-                                                    scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.sync_request_failed, e.message ?: "")) }
+                                    isRequesting.value = true
+                                    try {
+                                        DataSyncRequestor.requestSyncFromWearable(
+                                            context = context,
+                                            onSuccess = {
+                                                isRequesting.value = false
+                                                scope.launch {
+                                                    snackbarHostState.showSnackbar(context.getString(R.string.sync_request_sent))
                                                 }
+                                            },
+                                            onFailure = { e ->
+                                                isRequesting.value = false
+                                                scope.launch {
+                                                    snackbarHostState.showSnackbar(
+                                                        context.getString(R.string.sync_request_failed, e.message ?: "")
+                                                    )
+                                                }
+                                            }
+                                        )
+                                    } catch (e: Exception) {
+                                        isRequesting.value = false
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                context.getString(R.string.error_colon, e.message ?: "")
                                             )
-                                        } catch (e: Exception) {
-                                            scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.error_colon, e.message ?: "")) }
                                         }
                                     }
                                 },
+                                enabled = !isSyncBusy && hasConnectedNodes,
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(20.dp),
                                 contentPadding = PaddingValues(vertical = 16.dp)
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Icon(Icons.Rounded.Download, contentDescription = null)
-                                    Spacer(modifier = Modifier.height(4.dp))
+                                    if (isRequesting.value) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(24.dp),
+                                            strokeWidth = 2.5.dp
+                                        )
+                                    } else {
+                                        Icon(Icons.Rounded.Download, contentDescription = null)
+                                    }
+                                    Spacer(modifier = Modifier.height(6.dp))
                                     Text(
-                                        text = stringResource(R.string.from_watch),
-                                        style = MaterialTheme.typography.labelSmall
+                                        text = if (isRequesting.value) {
+                                            stringResource(R.string.syncing)
+                                        } else {
+                                            stringResource(R.string.from_watch)
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -478,43 +485,59 @@ fun DeviceView(
                     }
                 }
 
-                item { Spacer(modifier = Modifier.height(12.dp)) }
-
                 // Connected nodes
                 item {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DeviceHub,
-                            contentDescription = stringResource(id = R.string.connected_nodes),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-
-                        Text(
-                            text = stringResource(id = R.string.connected_nodes),
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    DeviceSectionHeader(
+                        icon = Icons.Rounded.DeviceHub,
+                        title = stringResource(id = R.string.connected_nodes)
+                    )
                 }
-                
-                item { Spacer(modifier = Modifier.height(8.dp)) }
 
                 if (nodesState.value.isEmpty()) {
                     item {
-                        Text(
-                            text = stringResource(id = R.string.no_connected_nodes_found),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(24.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 24.dp, vertical = 28.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Watch,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(36.dp)
+                                )
+                                Text(
+                                    text = stringResource(id = R.string.no_connected_nodes_found),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    text = stringResource(id = R.string.no_device_connected_hint),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
                     }
                 } else {
-                    items(nodesState.value) { node ->
+                    items(nodesState.value, key = { it.id }) { node ->
+                        val shape = RoundedCornerShape(24.dp)
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 6.dp)
+                                .clip(shape)
                                 .clickable {
                                     scope.launch {
                                         snackbarHostState.showBriefSnackbar(
@@ -524,70 +547,86 @@ fun DeviceView(
                                             context = context,
                                             nodeId = node.id,
                                             onFailure = { e ->
-                                                scope.launch { snackbarHostState.showSnackbar("Ping failed: ${e.message}") }
+                                                scope.launch {
+                                                    snackbarHostState.showSnackbar("Ping failed: ${e.message}")
+                                                }
                                             }
                                         )
                                     }
                                 },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = shape,
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                            )
                         ) {
-                            Column(modifier = Modifier.padding(12.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Watch,
-                                        contentDescription = stringResource(id = R.string.info),
-                                        modifier = Modifier.padding(end = 8.dp),
-                                        tint = MaterialTheme.colorScheme.primary
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Watch,
+                                    contentDescription = stringResource(id = R.string.info),
+                                    modifier = Modifier.padding(end = 12.dp),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = node.displayName,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        maxLines = 1,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        overflow = TextOverflow.Ellipsis
                                     )
+                                    Text(
+                                        text = node.id,
+                                        style = customFont.numeralMedium,
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
 
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = node.displayName,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontSize = 15.sp,
-                                            maxLines = 1,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            overflow = TextOverflow.Ellipsis
+                                Spacer(modifier = Modifier.width(8.dp))
+
+                                val badgeContainer = if (node.isNearby) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                }
+                                val badgeContent = if (node.isNearby) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .background(
+                                            color = badgeContainer,
+                                            shape = RoundedCornerShape(14.dp)
                                         )
-                                        Text(
-                                            text = node.id,
-                                            style = customFont.numeralMedium,
-                                            fontSize = 12.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-
-                                    Spacer(modifier = Modifier.width(8.dp))
-
-                                    Box(
-                                        modifier = Modifier
-                                            .background(
-                                                color = if (node.isNearby) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                                                shape = RoundedCornerShape(12.dp)
-                                            )
-                                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(
-                                                imageVector = if (node.isNearby) Icons.Rounded.NearMe else Icons.Rounded.NearMeDisabled,
-                                                contentDescription = stringResource(id = R.string.info),
-                                                modifier = Modifier.padding(end = 8.dp)
-                                            )
+                                        Icon(
+                                            imageVector = if (node.isNearby) Icons.Rounded.NearMe else Icons.Rounded.NearMeDisabled,
+                                            contentDescription = null,
+                                            tint = badgeContent,
+                                            modifier = Modifier.size(16.dp)
+                                        )
 
-                                            Text(
-                                                text = if (node.isNearby) stringResource(R.string.connected) else stringResource(R.string.not_connected),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                fontSize = 13.sp,
-                                            )
-                                        }
+                                        Text(
+                                            text = if (node.isNearby) stringResource(R.string.connected) else stringResource(R.string.not_connected),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = badgeContent,
+                                        )
                                     }
                                 }
                             }
@@ -596,5 +635,31 @@ fun DeviceView(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DeviceSectionHeader(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = title,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(22.dp)
+        )
+
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.primary,
+            overflow = TextOverflow.Ellipsis,
+            maxLines = 1
+        )
     }
 }

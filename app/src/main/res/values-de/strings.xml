@@ -245,4 +245,24 @@
     <string name="debug_label_rest_timer">Rest-Timer:</string>
     <string name="debug_seconds_short">%1$ds</string>
     <string name="debug_note_value">Notiz: %1$s</string>
+
+    <!-- Added UI improvements -->
+    <string name="no_workouts_yet">Noch keine Workouts</string>
+    <string name="no_workouts_in_group">Keine Workouts in dieser Kategorie</string>
+    <string name="add_first_workout_hint">Tippe auf den Button unten, um dein erstes Workout zu erstellen</string>
+    <string name="training_paused">Training pausiert</string>
+    <string name="skip_rest">Überspringen</string>
+    <string name="add_rest_time">+15s</string>
+    <string name="delete_set">Satz entfernen</string>
+    <string name="no_device_connected_hint">Verbinde eine Wear OS-Uhr oder ziehe zum Aktualisieren nach unten</string>
+    <string name="syncing">Synchronisiere…</string>
+    <string name="tap_to_edit_steps">Tippe zum Bearbeiten auf einen Schritt</string>
+    <string name="edit_name_hint">Workout-Namen eingeben</string>
+    <string name="archive">Archivieren</string>
+    <string name="archived_section">Archiviert (%1$d)</string>
+    <string name="unarchive">Wiederherstellen</string>
+    <string name="settings_section_workout">Training</string>
+    <string name="auto_rest_timer_title">Auto-Satzpause</string>
+    <string name="auto_rest_timer_description">Timer nach jedem Satz automatisch starten</string>
+    <string name="rest_duration_title">Standard-Pausendauer</string>
 </resources>

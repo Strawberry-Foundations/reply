@@ -13,7 +13,7 @@ import java.io.OutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.collections.forEach
+import java.util.UUID
 
 
 @Serializable
@@ -51,8 +51,8 @@ class BackupManager(private val context: Context) {
         val userPrefs = getUserDataFlow(context).first()
         val settingsDataStore = SettingsDataStore(context)
         val appSettings = settingsDataStore.settingsFlow.first()
-        val trainings = trainingDao.getAll().first()
-        val workoutSessions = database.workoutSessionDao().getAll().first()
+        val trainings = trainingDao.getAllIncludingArchivedOnce()
+        val workoutSessions = workoutSessionDao.getAllOnce()
         
         return AppBackup(
             timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date()),
@@ -87,17 +87,22 @@ class BackupManager(private val context: Context) {
             settingsDataStore.updateSettings { backup.appSettings }
             
             // Delete in correct order (first sessions, then exercises due to FK constraints)
-            val currentSessions = workoutSessionDao.getAll().first()
+            val currentSessions = workoutSessionDao.getAllOnce()
             currentSessions.forEach { workoutSessionDao.delete(it) }
-            
-            val currentTrainings = trainingDao.getAll().first()
+
+            val currentTrainings = trainingDao.getAllIncludingArchivedOnce()
             currentTrainings.forEach { trainingDao.delete(it) }
 
             // Insert exercises and map old IDs to new IDs
             val exerciseIdMap = mutableMapOf<Long, Long>()
             backup.trainingData.forEach { training ->
                 val oldId = training.id
-                val newId = trainingDao.insert(training.copy(id = 0))
+                val newId = trainingDao.insert(
+                    training.copy(
+                        id = 0,
+                        syncId = training.syncId.ifBlank { UUID.randomUUID().toString() }
+                    )
+                )
                 exerciseIdMap[oldId] = newId
             }
 
@@ -106,7 +111,13 @@ class BackupManager(private val context: Context) {
                 val newExerciseId = exerciseIdMap[session.exerciseId]
                 if (newExerciseId != null) {
                     try {
-                        workoutSessionDao.insert(session.copy(id = 0, exerciseId = newExerciseId))
+                        workoutSessionDao.insert(
+                            session.copy(
+                                id = 0,
+                                exerciseId = newExerciseId,
+                                syncId = session.syncId.ifBlank { UUID.randomUUID().toString() }
+                            )
+                        )
                     } catch (e: Exception) {
                         e.printStackTrace()
                     }
@@ -134,7 +145,12 @@ class BackupManager(private val context: Context) {
             val exerciseIdMap = mutableMapOf<Long, Long>()
             backup.trainingData.forEach { training ->
                 val oldId = training.id
-                val newId = trainingDao.insert(training.copy(id = 0))
+                val newId = trainingDao.insert(
+                    training.copy(
+                        id = 0,
+                        syncId = UUID.randomUUID().toString()
+                    )
+                )
                 exerciseIdMap[oldId] = newId
             }
 
@@ -143,7 +159,13 @@ class BackupManager(private val context: Context) {
                 val newExerciseId = exerciseIdMap[session.exerciseId]
                 if (newExerciseId != null) {
                     try {
-                        workoutSessionDao.insert(session.copy(id = 0, exerciseId = newExerciseId))
+                        workoutSessionDao.insert(
+                            session.copy(
+                                id = 0,
+                                exerciseId = newExerciseId,
+                                syncId = UUID.randomUUID().toString()
+                            )
+                        )
                     } catch (e: Exception) {
                         e.printStackTrace()
                     }

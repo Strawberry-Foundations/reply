@@ -21,7 +21,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -60,96 +59,82 @@ fun DebugView(
     
     var sessionToDelete by remember { mutableStateOf<WorkoutSession?>(null) }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(16.dp)
-                .padding(innerPadding),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = stringResource(R.string.debug_sessions_title),
-                style = MaterialTheme.typography.displayLarge,
-                fontWeight = FontWeight.Bold
-            )
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        val activeSessions = remember(sessions) {
+            sessions.count { it.status == SessionStatus.ACTIVE || it.status == SessionStatus.PAUSED }
+        }
 
-            Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = stringResource(
+                if (sessions.size == 1) {
+                    R.string.debug_entry_count_single
+                } else {
+                    R.string.debug_entry_count_plural
+                },
+                sessions.size
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
 
-            val activeSessions = remember(sessions) {
-                sessions.count { it.status == SessionStatus.ACTIVE || it.status == SessionStatus.PAUSED }
+        if (activeSessions > 0) {
+            Surface(
+                color = if (activeSessions > 1)
+                    MaterialTheme.colorScheme.errorContainer
+                else
+                    MaterialTheme.colorScheme.primaryContainer,
+                contentColor = if (activeSessions > 1)
+                    MaterialTheme.colorScheme.onErrorContainer
+                else
+                    MaterialTheme.colorScheme.onPrimaryContainer,
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.padding(top = 6.dp)
+            ) {
+                Text(
+                    text = if (activeSessions > 1)
+                        stringResource(R.string.debug_active_sessions_warning, activeSessions)
+                    else
+                        stringResource(R.string.debug_active_session_ok, activeSessions),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                )
             }
+        }
 
-            Text(
-                text = stringResource(
-                    if (sessions.size == 1) {
-                        R.string.debug_entry_count_single
-                    } else {
-                        R.string.debug_entry_count_plural
-                    },
-                    sessions.size
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            
-            if (activeSessions > 0) {
-                Surface(
-                    color = if (activeSessions > 1) 
-                        MaterialTheme.colorScheme.errorContainer 
-                    else 
-                        MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = if (activeSessions > 1) 
-                        MaterialTheme.colorScheme.onErrorContainer 
-                    else 
-                        MaterialTheme.colorScheme.onPrimaryContainer,
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.padding(top = 4.dp)
-                ) {
-                    Text(
-                        text = if (activeSessions > 1)
-                            stringResource(R.string.debug_active_sessions_warning, activeSessions)
-                        else
-                            stringResource(R.string.debug_active_session_ok, activeSessions),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                    )
-                }
+        Spacer(modifier = Modifier.height(16.dp))
+
+        if (sessions.isEmpty()) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = stringResource(R.string.debug_no_sessions),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            if (sessions.isEmpty()) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = stringResource(R.string.debug_no_sessions),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            } else {
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(sessions, key = { it.id }) { session ->
-                        val exercise = remember(session.exerciseId, exercises) {
-                            exercises.firstOrNull { it.id == session.exerciseId }
-                        }
-
-                        WorkoutSessionCard(
-                            session = session,
-                            exerciseName = exercise?.name
-                                ?: stringResource(R.string.debug_unknown_exercise, session.exerciseId),
-                            onDelete = { sessionToDelete = session }
-                        )
+        } else {
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(sessions, key = { it.id }) { session ->
+                    val exercise = remember(session.exerciseId, exercises) {
+                        exercises.firstOrNull { it.id == session.exerciseId }
                     }
+
+                    WorkoutSessionCard(
+                        session = session,
+                        exerciseName = exercise?.name
+                            ?: stringResource(R.string.debug_unknown_exercise, session.exerciseId),
+                        onDelete = { sessionToDelete = session }
+                    )
                 }
             }
         }

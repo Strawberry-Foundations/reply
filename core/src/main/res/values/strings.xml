@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cardio">Cardio</string>
+    <string name="legs">Legs</string>
+    <string name="other">Other</string>
+    <string name="upper_body">Upper body</string>
+</resources>

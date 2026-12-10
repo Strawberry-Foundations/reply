@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App -->
+    <string name="app_name" translatable="false">Reply</string>
+    <string name="app_motto" translatable="false">Train. Track. Reply.</string>
+
+    <!-- Navigation -->
+    <string name="device">My Device</string>
+    <string name="history">History</string>
+    <string name="settings">Settings</string>
+    <string name="workout">Workout</string>
+
+    <!-- Common actions -->
+    <string name="add">Add</string>
+    <string name="cancel">Cancel</string>
+    <string name="close">Close</string>
+    <string name="confirm">Confirm</string>
+    <string name="delete">Delete</string>
+    <string name="edit">Edit</string>
+    <string name="new_step">New step</string>
+    <string name="pause">Pause</string>
+    <string name="reset">Reset</string>
+    <string name="save">Save</string>
+    <string name="stop">Stop</string>
+
+    <!-- Exercise metadata -->
+    <string name="active_workout">Active workout</string>
+    <string name="add_training">Add workout</string>
+    <string name="all">All</string>
+    <string name="alt_name">Alternative name</string>
+    <string name="archive">Archive</string>
+    <string name="archived_section">Archived (%1$d)</string>
+    <string name="best_performance">Best</string>
+    <string name="color">Color</string>
+    <string name="delete_training">Delete training</string>
+    <string name="delete_training_confirm">Do you really want to delete the training "%1$s"?</string>
+    <string name="empty_filtered_subtitle">No workouts in this category</string>
+    <string name="empty_workouts_subtitle">Tap below to add your first workout</string>
+    <string name="empty_workouts_title">No workouts yet</string>
+    <string name="group">Group</string>
+    <string name="last_performance">Last</string>
+    <string name="name">Name</string>
+    <string name="no_note">No note</string>
+    <string name="note">Note</string>
+    <string name="start_exercise">Start exercise</string>
+    <string name="unarchive">Restore</string>
+    <string name="unit">Unit</string>
+    <string name="weight">Weight</string>
+
+    <!-- Exercise groups -->
+    <string name="cardio">Cardio</string>
+    <string name="legs">Legs</string>
+    <string name="other">Other</string>
+    <string name="upper_body">Upper body</string>
+
+    <!-- Workout session -->
+    <string name="complete_set">Complete set</string>
+    <string name="completed">Completed</string>
+    <string name="current_sets">Current sets</string>
+    <string name="duration">Duration</string>
+    <string name="enter_reps">Enter repetitions</string>
+    <string name="how_many_reps">How many repetitions did you do?</string>
+    <string name="last_session_summary">Last: %1$s · %2$d sets</string>
+    <string name="no_active_session">No active training session</string>
+    <string name="reps_unit">reps</string>
+    <string name="rest_add_15s">+15s</string>
+    <string name="rest_skip">Skip</string>
+    <string name="rest_start">Rest (%1$ds)</string>
+    <string name="rest_timer">Rest timer</string>
+    <string name="rest_timer_short">Rest: %1$s</string>
+    <string name="s_continue">Continue</string>
+    <string name="set">Set</string>
+    <string name="sets">Sets</string>
+    <string name="stop_training_cancel_confirm">No sets completed. This session will be marked as cancelled.</string>
+    <string name="stop_training_confirm">Do you really want to stop the training?</string>
+    <string name="stop_training_question">Stop training?</string>
+    <string name="total">Total</string>
+    <string name="training_paused">Training paused</string>
+    <string name="training_time">Training time</string>
+    <string name="undo_last_set">Undo last set</string>
+
+    <!-- Exercise statistics and history -->
+    <string name="average">AVG (Ø)</string>
+    <string name="average_text">Average</string>
+    <string name="cancelled">Cancelled</string>
+    <string name="complete_two_trainings">Complete at least 2 trainings</string>
+    <string name="no_data">No data</string>
+    <string name="session_details">Session Details</string>
+    <string name="sets_details">Sets Details</string>
+    <string name="statistics">Statistics</string>
+    <string name="status">Status</string>
+    <string name="to_see_progress">to see your progress</string>
+    <string name="total_sessions">Sessions</string>
+    <string name="total_volume">Total Volume</string>
+    <string name="trend">Trend</string>
+    <string name="trend_falling">Falling</string>
+    <string name="trend_insufficient_data">Insufficient data</string>
+    <string name="trend_rising">Rising</string>
+    <string name="trend_stable">Stable</string>
+    <string name="volume_progress">Volume Progress</string>
+    <string name="weight_progress">Weight Progress</string>
+
+    <!-- Settings -->
+    <string name="auto_rest_timer_description">Start timer after each set</string>
+    <string name="auto_rest_timer_title">Auto rest timer</string>
+    <string name="delete_weight_step_confirm">Remove %1$s from weight steps?</string>
+    <string name="delete_weight_step_title">Remove step?</string>
+    <string name="dynamic_colors_description">Dynamic colors</string>
+    <string name="dynamic_colors_title">Material You</string>
+    <string name="edit_weight_steps">Edit weight steps</string>
+    <string name="haptic_feedback_description">Vibrations on actions</string>
+    <string name="haptic_feedback_title">Haptic Feedback</string>
+    <string name="reset_settings">Reset settings</string>
+    <string name="reset_settings_confirm">Reset all settings to defaults?</string>
+    <string name="rest_duration_title">Rest duration</string>
+    <string name="settings_section_about">About</string>
+    <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_section_interaction">Interaction</string>
+    <string name="settings_section_weight_steps">Weight steps</string>
+    <string name="settings_section_workout">Workout</string>
+    <string name="ping_test">Ping Test</string>
+    <string name="whats_new">What\'s new?</string>
+    <string name="github_repository">GitHub Repository</string>
+
+    <!-- About -->
+    <string name="about_all_rights_reserved">All rights reserved. A project by Strawberry Foundations</string>
+    <string name="about_copyright" translatable="false">© 2025-2026 Juliandev02</string>
+    <string name="about_version">Version %1$s</string>
+
+    <!-- Device and sync -->
+    <string name="last_sync">Last sync</string>
+    <string name="never">Never</string>
+    <string name="sessions">Sessions</string>
+    <string name="sync_button">Sync</string>
+    <string name="sync_confirm_data">%1$d exercises\n%2$d sessions</string>
+    <string name="sync_confirm_data_description">Wearable data will replace existing data on your smartphone</string>
+    <string name="sync_confirm_title">Sync?</string>
+    <string name="sync_with_smartphone">Sync workouts</string>
+    <string name="workout_in_progress">Training in progress</string>
+    <string name="workout_notifications">Ongoing training</string>
+    <string name="workout_service_desc">Manages your active training session, counts sets, and keeps the timer active in the background.</string>
+    <string name="workouts">Workouts</string>
+
+    <!-- Toasts -->
+    <string name="toast_sync_error">Sync failed</string>
+    <string name="toast_sync_failed">No data to synchronize</string>
+    <string name="toast_sync_success">%1$d exercises, %2$d sessions synced</string>
+
+    <!-- Tile -->
+    <string name="tile_start">Start</string>
+</resources>

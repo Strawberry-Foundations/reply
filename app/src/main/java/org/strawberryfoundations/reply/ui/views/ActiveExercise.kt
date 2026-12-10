@@ -1,16 +1,21 @@
 package org.strawberryfoundations.reply.ui.views
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,13 +25,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FitnessCenter
-import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Card
@@ -36,7 +40,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingToolbarDefaults
-import androidx.compose.material3.FloatingToolbarDefaults.ScreenOffset
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,6 +50,7 @@ import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
@@ -62,13 +66,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -80,17 +86,17 @@ import org.strawberryfoundations.material.symbols.default.Check
 import org.strawberryfoundations.material.symbols.filled.Weight
 import org.strawberryfoundations.reply.R
 import org.strawberryfoundations.reply.core.AppSettings
-import org.strawberryfoundations.reply.room.viewmodels.ExerciseViewModel
 import org.strawberryfoundations.reply.room.entities.SessionStatus
 import org.strawberryfoundations.reply.room.entities.WorkoutSet
 import org.strawberryfoundations.reply.room.entities.getExerciseGroupEmoji
+import org.strawberryfoundations.reply.room.viewmodels.ExerciseViewModel
 import org.strawberryfoundations.reply.service.SessionManager
 import org.strawberryfoundations.reply.ui.composable.RepsInputDialog
 import org.strawberryfoundations.reply.ui.composable.StopActiveExerciseDialog
 import org.strawberryfoundations.reply.ui.composable.ToolbarAction
+import org.strawberryfoundations.reply.room.entities.formatWeightValue
+import org.strawberryfoundations.reply.ui.composable.WeightStepper
 import org.strawberryfoundations.reply.ui.theme.customFont
-import java.util.Locale
-import androidx.compose.ui.platform.LocalLocale
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -103,24 +109,24 @@ fun ActiveExercise(
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    
+
     val session by SessionManager.currentSession.collectAsState()
     val elapsedSeconds by SessionManager.elapsedSeconds.collectAsState()
-    // val restTimeRemaining by SessionManager.restTimeRemaining.collectAsState()
-    
+    val restTimeRemaining by SessionManager.restTimeRemaining.collectAsState()
+
     val exercises by viewModel.trainings.collectAsState()
 
-    val exerciseId = remember { session?.exerciseId }
+    val exerciseId = session?.exerciseId
     val currentExercise = remember(exerciseId, exercises) {
         exerciseId?.let { id -> exercises.firstOrNull { it.id == id } }
     }
-    
+
     var showRepsDialog by remember { mutableStateOf(false) }
     var showStopDialog by remember { mutableStateOf(false) }
-    
+
     var localWeight by remember { mutableDoubleStateOf(session?.currentWeight ?: 0.0) }
-    
-    LaunchedEffect(session?.id) {
+
+    LaunchedEffect(session?.id, session?.currentWeight) {
         session?.currentWeight?.let { localWeight = it }
     }
 
@@ -133,21 +139,21 @@ fun ActiveExercise(
         val status = session?.status
         if (!hasCompletedSession && (status == SessionStatus.COMPLETED || status == SessionStatus.CANCELLED)) {
             hasCompletedSession = true
-            delay(500)
+            delay(400)
             onSessionComplete()
         }
     }
-    
+
     if (session == null || currentExercise == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
         }
         return
     }
-    
+
     val isPaused = session?.status == SessionStatus.PAUSED
-    // val isResting = session?.isResting == true
-    
+    val isResting = restTimeRemaining > 0
+
     val setsHistoryJson = session?.setsHistory ?: "[]"
     val setsHistory = remember(setsHistoryJson) {
         try {
@@ -156,12 +162,13 @@ fun ActiveExercise(
             emptyList()
         }
     }
-    
+    val lastReps = setsHistory.lastOrNull()?.reps ?: 10
+
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
                 navigationIcon = {
-                    IconButton(onClick = { onBack() }) {
+                    IconButton(onClick = onBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.back),
@@ -177,38 +184,41 @@ fun ActiveExercise(
                         Surface(
                             shape = MaterialShapes.VerySunny.toShape(),
                             color = MaterialTheme.colorScheme.secondaryContainer,
-                            modifier = Modifier.size(38.dp)
+                            modifier = Modifier.size(34.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
                                     text = getExerciseGroupEmoji(currentExercise.group),
-                                    fontSize = 20.sp
+                                    fontSize = 18.sp
                                 )
                             }
                         }
 
-                        Spacer(modifier = Modifier.width(12.dp))
+                        Spacer(modifier = Modifier.width(10.dp))
 
                         Text(
                             text = currentExercise.name,
-                            style = MaterialTheme.typography.displayMedium,
-                            fontSize = 24.sp
+                            style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-
                 },
             )
         }
     ) { padding ->
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(padding)
                     .padding(horizontal = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
                 // Timer Display
                 TimerCard(
@@ -216,28 +226,48 @@ fun ActiveExercise(
                     isPaused = isPaused
                 )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
+                // Rest Timer Card (animated in/out when resting)
+                AnimatedVisibility(
+                    visible = isResting,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut()
+                ) {
+                    Column {
+                        RestTimerCard(
+                            restTimeRemaining = restTimeRemaining,
+                            totalRestSeconds = (session?.restTimerSeconds ?: settings.defaultRestSeconds)
+                                .coerceAtLeast(restTimeRemaining),
+                            onAddRest = { SessionManager.addRestTime(15) },
+                            onSkipRest = { SessionManager.skipRest() }
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+                }
+
+                // Weight Control Card
                 WeightCard(
                     currentWeight = localWeight,
+                    weightUnit = currentExercise.weightUnit,
                     onWeightChange = { newWeight ->
-                        if (settings.useHapticFeedback) {
-                            haptic.performHapticFeedback(HapticFeedbackType.KeyboardTap)
-                        }
                         localWeight = newWeight
                         SessionManager.updateWeight(newWeight)
                     },
                     settings = settings
                 )
 
-                Spacer(modifier = Modifier.height(16.dp))
-
-                /* RestTimerCard(
-                    restTimeRemaining = restTimeRemaining,
-                ) */
+                Spacer(modifier = Modifier.height(12.dp))
 
                 SetsHistoryCard(
                     sets = setsHistory,
+                    weightUnit = currentExercise.weightUnit,
+                    onRemoveSet = { setNumber ->
+                        if (settings.useHapticFeedback) {
+                            haptic.performHapticFeedback(HapticFeedbackType.Reject)
+                        }
+                        SessionManager.removeSet(setNumber)
+                    },
                     modifier = Modifier.weight(1f)
                 )
 
@@ -247,25 +277,22 @@ fun ActiveExercise(
             HorizontalFloatingToolbar(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .offset(y = -ScreenOffset)
+                    .navigationBarsPadding()
+                    .padding(bottom = 16.dp)
                     .zIndex(1f),
                 expanded = true,
                 colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
                 expandedShadowElevation = 6.dp,
                 floatingActionButton = {
-                    // Add rep button
                     TooltipBox(
-                        positionProvider =
-                            TooltipDefaults.rememberTooltipPositionProvider(
-                                positioning = TooltipAnchorPosition.Above
-                            ),
+                        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(
+                            positioning = TooltipAnchorPosition.Above
+                        ),
                         tooltip = { PlainTooltip { Text(text = stringResource(R.string.finish_set)) } },
                         state = rememberTooltipState(),
                     ) {
                         FloatingToolbarDefaults.VibrantFloatingActionButton(
-                            onClick = {
-                                showRepsDialog = true
-                            }
+                            onClick = { showRepsDialog = true }
                         ) {
                             Icon(
                                 imageVector = MaterialSymbols.Default.Check,
@@ -275,7 +302,6 @@ fun ActiveExercise(
                     }
                 }
             ) {
-                // Stop training
                 ToolbarAction(
                     icon = Icons.Rounded.Stop,
                     description = stringResource(R.string.stop_training),
@@ -283,13 +309,11 @@ fun ActiveExercise(
                         if (settings.useHapticFeedback) {
                             haptic.performHapticFeedback(HapticFeedbackType.Reject)
                         }
-
                         showStopDialog = true
                     },
                     tint = MaterialTheme.colorScheme.error
                 )
 
-                // Pause / Continue
                 ToolbarAction(
                     icon = if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
                     description = if (isPaused) stringResource(R.string.s_continue) else stringResource(R.string.pause),
@@ -307,8 +331,7 @@ fun ActiveExercise(
             }
         }
     }
-    
-    // Reps Input Dialog
+
     if (showRepsDialog) {
         RepsInputDialog(
             onDismiss = { showRepsDialog = false },
@@ -318,12 +341,15 @@ fun ActiveExercise(
                 }
                 SessionManager.completeSet(reps)
                 showRepsDialog = false
-                SessionManager.startRest(90)
-            }
+                if (settings.autoStartRestTimer) {
+                    SessionManager.startRest(settings.defaultRestSeconds)
+                }
+            },
+            initialReps = lastReps,
+            useHapticFeedback = settings.useHapticFeedback
         )
     }
-    
-    // Stop Confirmation Dialog
+
     if (showStopDialog) {
         StopActiveExerciseDialog(
             context = context,
@@ -338,27 +364,42 @@ private fun TimerCard(
     elapsedSeconds: Long,
     isPaused: Boolean
 ) {
+    val locale = LocalLocale.current.platformLocale
     val hours = elapsedSeconds / 3600
     val minutes = (elapsedSeconds % 3600) / 60
     val seconds = elapsedSeconds % 60
-    
+
     val timeString = if (hours > 0) {
-        String.format(LocalLocale.current.platformLocale, "%d:%02d:%02d", hours, minutes, seconds)
+        String.format(locale, "%d:%02d:%02d", hours, minutes, seconds)
     } else {
-        String.format(LocalLocale.current.platformLocale, "%02d:%02d", minutes, seconds)
+        String.format(locale, "%02d:%02d", minutes, seconds)
     }
-    
+
+    val containerColor = if (isPaused) {
+        MaterialTheme.colorScheme.tertiaryContainer
+    } else {
+        MaterialTheme.colorScheme.primaryContainer
+    }
+    val onContainerColor = if (isPaused) {
+        MaterialTheme.colorScheme.onTertiaryContainer
+    } else {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    }
+    val accentColor = if (isPaused) {
+        MaterialTheme.colorScheme.tertiary
+    } else {
+        MaterialTheme.colorScheme.primary
+    }
+
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer
-        ),
+        colors = CardDefaults.cardColors(containerColor = containerColor),
         shape = RoundedCornerShape(24.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(24.dp),
+                .padding(horizontal = 20.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(
@@ -366,95 +407,134 @@ private fun TimerCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Timer,
+                    imageVector = if (isPaused) Icons.Rounded.Pause else Icons.Rounded.Timer,
                     contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                    tint = MaterialTheme.colorScheme.primary
+                    modifier = Modifier.size(18.dp),
+                    tint = accentColor
                 )
                 Text(
-                    text = stringResource(R.string.training_time),
+                    text = stringResource(
+                        if (isPaused) R.string.training_paused else R.string.training_time
+                    ),
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    fontSize = 20.sp
+                    color = onContainerColor
                 )
             }
-            
-            Spacer(modifier = Modifier.height(12.dp))
+
+            Spacer(modifier = Modifier.height(6.dp))
 
             AnimatedContent(
                 targetState = isPaused,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                ) {
-                    if (it) {
-                        Icon(
-                            imageVector = Icons.Rounded.PlayArrow,
-                            contentDescription = null,
-                            modifier = Modifier.size(40.dp),
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-
-                        Spacer(modifier = Modifier.width(12.dp))
-                    }
-
-                    Text(
-                        text = timeString,
-                        style = customFont.numeralMedium,
-                        fontSize = 56.sp,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-
+                label = "timerPauseState"
+            ) { paused ->
+                Text(
+                    text = timeString,
+                    style = customFont.numeralMedium,
+                    fontSize = 46.sp,
+                    color = if (paused) accentColor.copy(alpha = 0.8f) else accentColor
+                )
             }
         }
     }
 }
 
 @Composable
-private fun RestTimerCard(restTimeRemaining: Int) {
-    val progress = remember(restTimeRemaining) {
-        (restTimeRemaining / 90f).coerceIn(0f, 1f)
+private fun RestTimerCard(
+    restTimeRemaining: Int,
+    totalRestSeconds: Int,
+    onAddRest: () -> Unit,
+    onSkipRest: () -> Unit
+) {
+    val progress = remember(restTimeRemaining, totalRestSeconds) {
+        val denom = totalRestSeconds.coerceAtLeast(1).toFloat()
+        (restTimeRemaining / denom).coerceIn(0f, 1f)
     }
-    
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.tertiaryContainer
-        )
+        ),
+        shape = RoundedCornerShape(24.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp),
+                .padding(horizontal = 20.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
-                text = stringResource(R.string.rest),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onTertiaryContainer
-            )
-            
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Timer,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.tertiary
+                    )
+                    Text(
+                        text = stringResource(R.string.rest),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                    )
+                }
+
+                Text(
+                    text = "${restTimeRemaining}s",
+                    style = customFont.numeralMedium,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.tertiary
+                )
+            }
+
             Spacer(modifier = Modifier.height(8.dp))
-            
-            Text(
-                text = "${restTimeRemaining}s",
-                style = customFont.numeralMedium,
-                fontSize = 32.sp,
-                color = MaterialTheme.colorScheme.tertiary
-            )
-            
-            Spacer(modifier = Modifier.height(8.dp))
-            
+
             LinearProgressIndicator(
                 progress = { progress },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(8.dp),
+                    .height(8.dp)
+                    .clip(CircleShape),
                 color = MaterialTheme.colorScheme.tertiary,
-                trackColor = MaterialTheme.colorScheme.tertiaryContainer,
+                trackColor = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.15f),
             )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onAddRest) {
+                    Text(
+                        text = stringResource(R.string.add_rest_time),
+                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                    )
+                }
+                Spacer(modifier = Modifier.width(4.dp))
+                TextButton(onClick = onSkipRest) {
+                    Icon(
+                        imageVector = Icons.Rounded.SkipNext,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.tertiary
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(R.string.skip_rest),
+                        color = MaterialTheme.colorScheme.tertiary,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
         }
     }
 }
@@ -462,10 +542,11 @@ private fun RestTimerCard(restTimeRemaining: Int) {
 @Composable
 private fun WeightCard(
     currentWeight: Double,
+    weightUnit: String,
     onWeightChange: (Double) -> Unit,
     settings: AppSettings
 ) {
-    val haptic = LocalHapticFeedback.current
+    val locale = LocalLocale.current.platformLocale
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -477,7 +558,7 @@ private fun WeightCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp),
+                .padding(horizontal = 16.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(
@@ -487,86 +568,36 @@ private fun WeightCard(
                 Icon(
                     imageVector = MaterialSymbols.Filled.Weight,
                     contentDescription = null,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(18.dp),
                     tint = MaterialTheme.colorScheme.secondary
                 )
                 Text(
                     text = stringResource(R.string.current_weight),
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    fontSize = 20.sp
+                    color = MaterialTheme.colorScheme.onSecondaryContainer
                 )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             Text(
-                text = String.format(Locale.US, "%.1f kg", currentWeight),
+                text = "${formatWeightValue(currentWeight, locale)} $weightUnit",
                 style = customFont.numeralMedium,
-                fontSize = 40.sp,
+                fontSize = 34.sp,
                 color = MaterialTheme.colorScheme.secondary
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            val steps = remember { settings.weightSteps.sorted() }
-
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                steps.forEach { stepValue ->
-                    val currentStepFormatted = rememberFormattedStep(step = stepValue)
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        IconButton(
-                            onClick = {
-                                val newWeight = (currentWeight - stepValue).coerceAtLeast(0.0)
-                                onWeightChange(newWeight)
-
-                                if (settings.useHapticFeedback) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.KeyboardTap)
-                                }
-                            },
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Remove,
-                                contentDescription = stringResource(R.string.decrease_weight_by, currentStepFormatted),
-                                tint = Color.Red.copy(red = 1f, green = 0.2f, blue = 0.2f)
-                            )
-                        }
-
-                        Text(
-                            text = currentStepFormatted,
-                            modifier = Modifier.padding(horizontal = 4.dp),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-
-                        IconButton(
-                            onClick = {
-                                val newWeight = currentWeight + stepValue
-                                onWeightChange(newWeight)
-
-                                if (settings.useHapticFeedback) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.KeyboardTap)
-                                }
-                            },
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Add,
-                                contentDescription = stringResource(R.string.increase_weight_by, currentStepFormatted),
-                                tint = Color.Green.copy(red = 0.2f, green = 0.8f, blue = 0.2f)
-                            )
-                        }
-                    }
-                }
-            }
+            WeightStepper(
+                currentWeight = currentWeight,
+                weightSteps = settings.weightSteps,
+                onWeightChange = onWeightChange,
+                useHapticFeedback = settings.useHapticFeedback,
+                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                accentColor = MaterialTheme.colorScheme.secondary
+            )
         }
     }
 }
@@ -574,6 +605,8 @@ private fun WeightCard(
 @Composable
 private fun SetsHistoryCard(
     sets: List<WorkoutSet>,
+    weightUnit: String,
+    onRemoveSet: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -586,7 +619,7 @@ private fun SetsHistoryCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp)
+                .padding(16.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -595,7 +628,8 @@ private fun SetsHistoryCard(
                 Icon(
                     imageVector = Icons.Rounded.FitnessCenter,
                     contentDescription = null,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.primary
                 )
                 Text(
                     text = stringResource(R.string.completed_sets, sets.size),
@@ -603,14 +637,14 @@ private fun SetsHistoryCard(
                     fontWeight = FontWeight.Bold
                 )
             }
-            
-            Spacer(modifier = Modifier.height(12.dp))
-            
+
+            Spacer(modifier = Modifier.height(10.dp))
+
             if (sets.isEmpty()) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(32.dp),
+                        .fillMaxSize()
+                        .padding(16.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -622,10 +656,19 @@ private fun SetsHistoryCard(
                 }
             } else {
                 LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(bottom = 8.dp)
                 ) {
-                    itemsIndexed(sets.reversed()) { index, set ->
-                        SetHistoryItem(set = set, actualSetNumber = sets.size - index)
+                    itemsIndexed(
+                        items = sets.reversed(),
+                        key = { _, set -> set.setNumber }
+                    ) { index, set ->
+                        SetHistoryItem(
+                            set = set,
+                            actualSetNumber = sets.size - index,
+                            weightUnit = weightUnit,
+                            onRemove = { onRemoveSet(set.setNumber) }
+                        )
                     }
                 }
             }
@@ -634,16 +677,23 @@ private fun SetsHistoryCard(
 }
 
 @Composable
-private fun SetHistoryItem(set: WorkoutSet, actualSetNumber: Int) {
+private fun SetHistoryItem(
+    set: WorkoutSet,
+    actualSetNumber: Int,
+    weightUnit: String,
+    onRemove: () -> Unit
+) {
+    val locale = LocalLocale.current.platformLocale
+
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainer
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -665,12 +715,12 @@ private fun SetHistoryItem(set: WorkoutSet, actualSetNumber: Int) {
                         )
                     }
                 }
-                
+
                 Column {
                     Text(
-                        text = "${set.weight} kg",
+                        text = "${formatWeightValue(set.weight, locale)} $weightUnit",
                         style = customFont.numeralMedium,
-                        fontSize = 18.sp,
+                        fontSize = 17.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
@@ -680,13 +730,15 @@ private fun SetHistoryItem(set: WorkoutSet, actualSetNumber: Int) {
                     )
                 }
             }
-            
-            Icon(
-                imageVector = Icons.Default.Check,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp)
-            )
+
+            IconButton(onClick = onRemove) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = stringResource(R.string.delete_set),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }

@@ -12,21 +12,24 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,13 +39,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import org.strawberryfoundations.reply.R
+import org.strawberryfoundations.reply.room.entities.formatWeightValue
 
 @Composable
 fun WeightStepsDialog(
@@ -51,6 +56,7 @@ fun WeightStepsDialog(
     onRemoveStep: (Double) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val locale = LocalLocale.current.platformLocale
     var isVisible by remember { mutableStateOf(false) }
     var newStepInputDialog by remember { mutableStateOf("") }
 
@@ -75,6 +81,14 @@ fun WeightStepsDialog(
 
     val closeWithAnimation = { isVisible = false }
 
+    val tryAddStep = {
+        val value = newStepInputDialog.replace(',', '.').toDoubleOrNull()
+        if (value != null && value > 0 && value !in weightSteps) {
+            onAddStep(value)
+            newStepInputDialog = ""
+        }
+    }
+
     Dialog(
         onDismissRequest = closeWithAnimation,
         properties = DialogProperties(usePlatformDefaultWidth = true)
@@ -82,13 +96,14 @@ fun WeightStepsDialog(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
+                .imePadding()
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
                     this.alpha = alpha
                 },
             shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surface,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 6.dp
         ) {
             Column(
@@ -98,40 +113,39 @@ fun WeightStepsDialog(
             ) {
                 Text(
                     text = stringResource(R.string.edit_weight_steps),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontSize = 20.sp,
-                    lineHeight = 21.sp
+                    style = MaterialTheme.typography.headlineSmall
                 )
 
                 Spacer(Modifier.height(16.dp))
 
                 Column(
                     modifier = Modifier
-                        .heightIn(max = 250.dp)
-                        .verticalScroll(rememberScrollState())
+                        .heightIn(max = 260.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     weightSteps.sorted().forEach { step ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 4.dp)
                                 .background(
-                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                    RoundedCornerShape(12.dp)
+                                    MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    RoundedCornerShape(14.dp)
                                 )
-                                .padding(start = 16.dp)
+                                .padding(start = 16.dp, end = 4.dp)
                         ) {
                             Text(
-                                text = "$step kg",
+                                text = "${formatWeightValue(step, locale)} kg",
                                 style = MaterialTheme.typography.bodyLarge,
                                 modifier = Modifier.weight(1f)
                             )
                             IconButton(
-                                onClick = { onRemoveStep(step) }
+                                onClick = { onRemoveStep(step) },
+                                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Delete,
+                                    imageVector = Icons.Rounded.Delete,
                                     contentDescription = stringResource(R.string.delete),
                                     tint = MaterialTheme.colorScheme.error
                                 )
@@ -142,45 +156,40 @@ fun WeightStepsDialog(
 
                 Spacer(Modifier.height(16.dp))
 
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    OutlinedTextField(
-                        value = newStepInputDialog,
-                        onValueChange = { newStepInputDialog = it },
-                        label = { Text(stringResource(R.string.new_step)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        trailingIcon = {
-                            IconButton(
-                                onClick = {
-                                    val value = newStepInputDialog.replace(',', '.').toDoubleOrNull()
-                                    if (value != null && value > 0 && value !in weightSteps) {
-                                        onAddStep(value)
-                                        newStepInputDialog = ""
-                                    }
-                                },
-                                enabled = newStepInputDialog.isNotBlank()
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Add,
-                                    contentDescription = null,
-                                    tint = if (newStepInputDialog.isNotBlank())
-                                        MaterialTheme.colorScheme.primary
-                                    else
-                                        MaterialTheme.colorScheme.outline
-                                )
-                            }
+                OutlinedTextField(
+                    value = newStepInputDialog,
+                    onValueChange = { newStepInputDialog = it },
+                    label = { Text(stringResource(R.string.new_step)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Decimal,
+                        imeAction = ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(onDone = { tryAddStep() }),
+                    trailingIcon = {
+                        val parsed = newStepInputDialog.replace(',', '.').toDoubleOrNull()
+                        val canAdd = parsed != null && parsed > 0 && parsed !in weightSteps
+                        IconButton(
+                            onClick = tryAddStep,
+                            enabled = canAdd
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = stringResource(R.string.add),
+                                tint = if (canAdd)
+                                    MaterialTheme.colorScheme.primary
+                                else
+                                    MaterialTheme.colorScheme.outline
+                            )
                         }
-                    )
-                }
+                    }
+                )
 
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(20.dp))
 
-                TextButton(
+                Button(
                     onClick = closeWithAnimation,
                     modifier = Modifier.align(Alignment.End)
                 ) {

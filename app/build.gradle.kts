@@ -3,12 +3,7 @@ import com.android.build.api.dsl.ApplicationExtension
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.ksp)
-    kotlin("plugin.serialization") version "1.9.10"
-}
-
-ksp {
-    arg("room.schemaLocation", "$projectDir/schemas")
+    alias(libs.plugins.kotlin.serialization)
 }
 
 configure<ApplicationExtension> {
@@ -19,8 +14,8 @@ configure<ApplicationExtension> {
         applicationId = "org.strawberryfoundations.reply"
         minSdk = 33
         targetSdk = 37
-        versionCode = 1_220_001
-        versionName = "2.2.0"
+        versionCode = 1_300_001
+        versionName = "3.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -55,6 +50,7 @@ kotlin {
 }
 
 dependencies {
+    implementation(project(":core"))
     implementation(libs.androidx.compose.foundation)
     val composeBom = platform(libs.androidx.compose.bom)
 
@@ -66,35 +62,16 @@ dependencies {
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
 
-    // Material icons
+    // Material icons & Navigation
     implementation(libs.androidx.material.icons.extended)
     implementation(libs.androidx.navigation.compose)
-
-    // DataStore
-    implementation(libs.androidx.datastore.core)
-    implementation(libs.androidx.datastore.preferences)
-
-    // Room database
-    implementation(libs.androidx.room.ktx)
-    implementation(libs.androidx.room.runtime)
-
-    // Lifecycle & ViewModel
-    implementation(libs.androidx.lifecycle.runtime.ktx)
-    implementation(libs.androidx.lifecycle.viewmodel.compose)
-
-    // Play Services
-    implementation(libs.wear.gms.playservices)
 
     // Browser
     implementation(libs.androidx.browser)
 
-    // Ktor & Serialization
+    // Ktor
     implementation(libs.ktor.client.core)
     implementation(libs.ktor.client.cio)
-    implementation(libs.kotlinx.serialization.json)
-
-    // Coroutines
-    implementation(libs.kotlinx.coroutines.android)
 
     // Coil
     implementation(libs.coil.compose)
@@ -112,7 +89,4 @@ dependencies {
     // Debug & Preview Tooling
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)
-    implementation(libs.androidx.ui.test.manifest)
-
-    ksp(libs.androidx.room.compiler)
 }

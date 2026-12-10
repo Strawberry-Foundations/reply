@@ -3,14 +3,16 @@ package org.strawberryfoundations.reply.ui.composable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,8 +22,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Label
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -40,12 +40,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -56,9 +54,8 @@ import org.strawberryfoundations.reply.room.entities.Exercise
 import org.strawberryfoundations.reply.room.entities.ExerciseGroup
 import org.strawberryfoundations.reply.room.entities.getExerciseGroupEmoji
 import org.strawberryfoundations.reply.room.entities.getExerciseGroupStringResource
-import org.strawberryfoundations.reply.ui.theme.colorToHex
-import org.strawberryfoundations.reply.ui.theme.hexToColor
-import org.strawberryfoundations.reply.ui.views.rememberFormattedStep
+import org.strawberryfoundations.reply.core.util.colorToHex
+import org.strawberryfoundations.reply.core.util.hexToColor
 
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -67,13 +64,17 @@ fun EditExerciseDialog(
     exercise: Exercise,
     onSave: (Exercise) -> Unit,
     onDismiss: () -> Unit,
-    settings: AppSettings
+    settings: AppSettings,
+    isNew: Boolean = false
 ) {
     var isVisible by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf(exercise.name) }
     var altName by remember { mutableStateOf(exercise.altName ?: "") }
     var note by remember { mutableStateOf(exercise.note) }
     var weight by remember { mutableStateOf(exercise.weight) }
+    var weightText by remember {
+        mutableStateOf(exercise.weight?.let { if (it % 1.0 == 0.0) it.toInt().toString() else it.toString() } ?: "")
+    }
     var selectedGroup by remember { mutableStateOf(exercise.group) }
     var selectedColor by remember { mutableStateOf(exercise.color) }
     var showColorPicker by remember { mutableStateOf(false) }
@@ -84,8 +85,8 @@ fun EditExerciseDialog(
     val offsetY by animateDpAsState(
         targetValue = if (isVisible) 0.dp else 1000.dp,
         animationSpec = spring(
-            dampingRatio = 0.8f,
-            stiffness = Spring.StiffnessLow
+            dampingRatio = 0.85f,
+            stiffness = Spring.StiffnessMediumLow
         ),
         label = "slideAnimation"
     )
@@ -96,16 +97,17 @@ fun EditExerciseDialog(
 
     LaunchedEffect(isVisible) {
         if (!isVisible) {
-            kotlinx.coroutines.delay(450)
+            kotlinx.coroutines.delay(300)
             if (shouldSave) {
                 onSave(
                     exercise.copy(
-                        name = name,
-                        altName = altName,
-                        note = note,
+                        name = name.trim(),
+                        altName = altName.trim().ifBlank { null },
+                        note = note.trim(),
                         weight = weight,
                         group = selectedGroup,
-                        color = selectedColor
+                        color = selectedColor,
+                        updatedAt = System.currentTimeMillis()
                     )
                 )
             }
@@ -115,31 +117,50 @@ fun EditExerciseDialog(
 
     Dialog(
         onDismissRequest = closeWithAnimation,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxSize()
                 .offset(y = offsetY),
             color = MaterialTheme.colorScheme.background,
-            shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
         ) {
             EditExerciseContent(
+                title = stringResource(if (isNew) R.string.add_training else R.string.edit_exercise),
                 name = name,
                 altName = altName,
                 note = note,
                 weight = weight,
+                weightText = weightText,
                 selectedGroup = selectedGroup,
                 selectedColor = selectedColor,
                 onNameChange = { name = it },
                 onAltNameChange = { altName = it },
                 onNoteChange = { note = it },
-                onWeightChange = { weight = it },
+                onWeightTextChange = { input ->
+                    weightText = input
+                    val normalized = input.replace(',', '.')
+                    weight = if (normalized.isBlank()) null else normalized.toDoubleOrNull() ?: weight
+                },
+                onWeightStepChange = { newWeight ->
+                    weight = newWeight
+                    weightText = if (newWeight % 1.0 == 0.0) {
+                        newWeight.toInt().toString()
+                    } else {
+                        newWeight.toString()
+                    }
+                },
                 onGroupChange = { selectedGroup = it },
                 onColorClick = { showColorPicker = true },
                 onSave = {
-                    shouldSave = true
-                    closeWithAnimation()
+                    if (name.isNotBlank()) {
+                        shouldSave = true
+                        closeWithAnimation()
+                    }
                 },
                 onDismiss = closeWithAnimation,
                 settings = settings
@@ -162,39 +183,61 @@ fun EditExerciseDialog(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EditExerciseContent(
+    title: String,
     name: String,
     altName: String,
     note: String,
     weight: Double?,
+    weightText: String,
     selectedGroup: ExerciseGroup,
     selectedColor: String,
     onNameChange: (String) -> Unit,
     onAltNameChange: (String) -> Unit,
     onNoteChange: (String) -> Unit,
-    onWeightChange: (Double?) -> Unit,
+    onWeightTextChange: (String) -> Unit,
+    onWeightStepChange: (Double) -> Unit,
     onGroupChange: (ExerciseGroup) -> Unit,
     onColorClick: () -> Unit,
     onSave: () -> Unit,
     onDismiss: () -> Unit,
     settings: AppSettings
 ) {
-    val haptic = LocalHapticFeedback.current
+    val canSave = name.isNotBlank()
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .navigationBarsPadding()
+            .imePadding()
+    ) {
         CenterAlignedTopAppBar(
             title = {
                 Text(
-                    text = stringResource(R.string.edit_exercise),
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-                    },
+            },
             navigationIcon = {
                 IconButton(onClick = onDismiss) {
                     Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.cancel))
                 }
             },
             actions = {
-                IconButton(onClick = onSave) {
-                    Icon(Icons.Rounded.Save, contentDescription = stringResource(R.string.save))
+                IconButton(
+                    onClick = onSave,
+                    enabled = canSave
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Save,
+                        contentDescription = stringResource(R.string.save),
+                        tint = if (canSave) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                        }
+                    )
                 }
             }
         )
@@ -207,95 +250,47 @@ fun EditExerciseContent(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
+            Spacer(modifier = Modifier.height(4.dp))
+
             OutlinedTextField(
                 value = name,
                 onValueChange = onNameChange,
                 label = { Text(stringResource(R.string.name)) },
+                placeholder = { Text(stringResource(R.string.edit_name_hint)) },
+                singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(14.dp)
             )
 
             OutlinedTextField(
                 value = altName,
                 onValueChange = onAltNameChange,
                 label = { Text(stringResource(R.string.alt_name)) },
+                singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(14.dp),
                 leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Label, null, modifier = Modifier.size(18.dp)) }
             )
 
             Column(modifier = Modifier.fillMaxWidth()) {
                 OutlinedTextField(
-                    value = weight?.toString() ?: "",
-                    onValueChange = { onWeightChange(it.toDoubleOrNull() ?: weight) },
+                    value = weightText,
+                    onValueChange = onWeightTextChange,
                     label = { Text(stringResource(R.string.weight_kg)) },
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(14.dp),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
                 )
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-                val steps = remember { settings.weightSteps.sorted() }
-
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    steps.forEach { stepValue ->
-                        val currentStepFormatted = rememberFormattedStep(step = stepValue)
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            IconButton(
-                                onClick = {
-                                    val current = weight ?: 0.0
-                                    val newWeight = (current - stepValue).coerceAtLeast(0.0)
-                                    onWeightChange(newWeight)
-
-                                    if (settings.useHapticFeedback) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.KeyboardTap)
-                                    }
-                                },
-                                modifier = Modifier.size(32.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Remove,
-                                    contentDescription = stringResource(R.string.decrease_weight_by, currentStepFormatted),
-                                    tint = Color.Red.copy(red = 1f, green = 0.2f, blue = 0.2f)
-                                )
-                            }
-
-                            Text(
-                                text = currentStepFormatted,
-                                modifier = Modifier.padding(horizontal = 4.dp),
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                            )
-
-                            IconButton(
-                                onClick = {
-                                    val current = weight ?: 0.0
-                                    val newWeight = current + stepValue
-                                    onWeightChange(newWeight)
-
-                                    if (settings.useHapticFeedback) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.KeyboardTap)
-                                    }
-                                },
-                                modifier = Modifier.size(32.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Add,
-                                    contentDescription = stringResource(R.string.increase_weight_by, currentStepFormatted),
-                                    tint = Color.Green.copy(red = 0.2f, green = 0.8f, blue = 0.2f)
-                                )
-                            }
-                        }
-                    }
-                }
+                WeightStepper(
+                    currentWeight = weight ?: 0.0,
+                    weightSteps = settings.weightSteps,
+                    onWeightChange = onWeightStepChange,
+                    useHapticFeedback = settings.useHapticFeedback
+                )
             }
 
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -304,38 +299,49 @@ fun EditExerciseContent(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     ExerciseGroup.entries.forEach { group ->
+                        val isSelected = selectedGroup == group
                         Surface(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(80.dp),
+                                .height(76.dp),
                             shape = RoundedCornerShape(16.dp),
-                            color = if (selectedGroup == group)
+                            color = if (isSelected)
                                 MaterialTheme.colorScheme.primaryContainer
                             else
                                 MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = if (isSelected)
+                                BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                            else null,
                             onClick = { onGroupChange(group) }
                         ) {
                             Column(
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 4.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center
                             ) {
                                 Text(
                                     text = getExerciseGroupEmoji(group),
-                                    fontSize = 28.sp
+                                    fontSize = 24.sp
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     text = getExerciseGroupStringResource(group),
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontSize = 10.sp
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = if (isSelected)
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    else
+                                        MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -349,12 +355,12 @@ fun EditExerciseContent(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(80.dp),
+                        .height(72.dp),
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     onClick = onColorClick
@@ -362,14 +368,15 @@ fun EditExerciseContent(
                     Row(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(16.dp),
+                            .padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         Surface(
-                            modifier = Modifier.size(48.dp),
+                            modifier = Modifier.size(42.dp),
                             shape = RoundedCornerShape(12.dp),
-                            color = hexToColor(selectedColor)
+                            color = hexToColor(selectedColor),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {}
 
                         Text(
@@ -386,10 +393,10 @@ fun EditExerciseContent(
                 label = { Text(stringResource(R.string.note)) },
                 modifier = Modifier.fillMaxWidth(),
                 minLines = 3,
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(14.dp)
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(24.dp))
         }
     }
 }

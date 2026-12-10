@@ -6,10 +6,16 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,31 +24,36 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.ColorLens
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Gavel
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.ColorLens
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Newspaper
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
@@ -56,15 +67,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -76,6 +88,7 @@ import org.strawberryfoundations.reply.R
 import org.strawberryfoundations.reply.core.AppSettings
 import org.strawberryfoundations.reply.core.BackupManager
 import org.strawberryfoundations.reply.core.getAppVersion
+import org.strawberryfoundations.reply.room.entities.formatWeightValue
 import org.strawberryfoundations.reply.ui.composable.WeightStepsDialog
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -84,7 +97,9 @@ import java.util.Locale
 
 @SuppressLint("LocalContextGetResourceValueCall")
 @Composable
-fun BackupSettingsSection() {
+fun BackupSettingsSection(
+    snackbarHostState: SnackbarHostState? = null
+) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val backupManager = remember { BackupManager(context) }
@@ -92,9 +107,14 @@ fun BackupSettingsSection() {
     var isExporting by remember { mutableStateOf(false) }
     var isImporting by remember { mutableStateOf(false) }
     var isMerging by remember { mutableStateOf(false) }
-    var statusMessage by remember { mutableStateOf<String?>(null) }
     var showImportDialog by remember { mutableStateOf(false) }
     var pendingImportUri by remember { mutableStateOf<android.net.Uri?>(null) }
+
+    fun notifyUser(message: String) {
+        snackbarHostState?.let { host ->
+            coroutineScope.launch { host.showSnackbar(message) }
+        }
+    }
 
     // Export Launcher
     val exportLauncher = rememberLauncherForActivityResult(
@@ -103,7 +123,7 @@ fun BackupSettingsSection() {
         uri?.let {
             coroutineScope.launch {
                 isExporting = true
-                statusMessage = try {
+                val message = try {
                     val outputStream = context.contentResolver.openOutputStream(it)
                     if (outputStream != null && backupManager.exportBackup(outputStream)) {
                         context.getString(R.string.backup_export_success)
@@ -114,6 +134,7 @@ fun BackupSettingsSection() {
                     context.getString(R.string.backup_error, e.message ?: "")
                 }
                 isExporting = false
+                notifyUser(message)
             }
         }
     }
@@ -128,15 +149,14 @@ fun BackupSettingsSection() {
         }
     }
 
-    // Import Dialog für Replace vs Merge
     if (showImportDialog && pendingImportUri != null) {
         AlertDialog(
-            onDismissRequest = { 
+            onDismissRequest = {
                 showImportDialog = false
                 pendingImportUri = null
             },
             title = { Text(stringResource(R.string.backup_import_options)) },
-            text = { 
+            text = {
                 Column {
                     Text(stringResource(R.string.backup_import_options_desc))
                     Spacer(Modifier.height(8.dp))
@@ -153,12 +173,11 @@ fun BackupSettingsSection() {
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Merge Button
                     Button(
                         onClick = {
                             coroutineScope.launch {
                                 isMerging = true
-                                statusMessage = try {
+                                val message = try {
                                     val inputStream = context.contentResolver.openInputStream(pendingImportUri!!)
                                     if (inputStream != null && backupManager.importBackupMerge(inputStream)) {
                                         context.getString(R.string.backup_merge_success)
@@ -171,6 +190,7 @@ fun BackupSettingsSection() {
                                 isMerging = false
                                 showImportDialog = false
                                 pendingImportUri = null
+                                notifyUser(message)
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
@@ -180,13 +200,12 @@ fun BackupSettingsSection() {
                     ) {
                         Text(stringResource(R.string.backup_merge))
                     }
-                    
-                    // Replace Button
+
                     Button(
                         onClick = {
                             coroutineScope.launch {
                                 isImporting = true
-                                statusMessage = try {
+                                val message = try {
                                     val inputStream = context.contentResolver.openInputStream(pendingImportUri!!)
                                     if (inputStream != null && backupManager.importBackup(inputStream)) {
                                         context.getString(R.string.backup_import_success)
@@ -199,6 +218,7 @@ fun BackupSettingsSection() {
                                 isImporting = false
                                 showImportDialog = false
                                 pendingImportUri = null
+                                notifyUser(message)
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
@@ -208,10 +228,9 @@ fun BackupSettingsSection() {
                     ) {
                         Text(stringResource(R.string.backup_replace))
                     }
-                    
-                    // Cancel Button
+
                     OutlinedButton(
-                        onClick = { 
+                        onClick = {
                             showImportDialog = false
                             pendingImportUri = null
                         },
@@ -224,9 +243,8 @@ fun BackupSettingsSection() {
         )
     }
 
-    // Export Setting Item
     SettingsItem(
-        icon = Icons.Filled.Upload,
+        icon = Icons.Rounded.Upload,
         title = stringResource(R.string.backup_export),
         subtitle = stringResource(R.string.backup_export_desc_with_trainings),
         onClick = if (!isExporting && !isImporting && !isMerging) {
@@ -235,42 +253,34 @@ fun BackupSettingsSection() {
                 exportLauncher.launch("reply_backup_$timestamp.json")
             }
         } else null,
-        trailingContent = {
-            if (isExporting) {
+        trailingContent = if (isExporting) {
+            {
                 CircularProgressIndicator(
                     modifier = Modifier.size(20.dp),
                     strokeWidth = 2.dp
                 )
             }
-        }
+        } else null
     )
 
-    // Import Setting Item
+    SettingsSectionDivider()
+
     SettingsItem(
-        icon = Icons.Filled.Download,
+        icon = Icons.Rounded.Download,
         title = stringResource(R.string.backup_import),
         subtitle = stringResource(R.string.backup_import_desc_with_trainings),
         onClick = if (!isExporting && !isImporting && !isMerging) {
             { importLauncher.launch(arrayOf("application/json")) }
         } else null,
-        trailingContent = {
-            if (isImporting || isMerging) {
+        trailingContent = if (isImporting || isMerging) {
+            {
                 CircularProgressIndicator(
                     modifier = Modifier.size(20.dp),
                     strokeWidth = 2.dp
                 )
             }
-        }
+        } else null
     )
-
-    // Status Message
-    statusMessage?.let { message ->
-        SettingsItem(
-            icon = Icons.Filled.Info,
-            title = message,
-            onClick = { statusMessage = null }
-        )
-    }
 }
 
 
@@ -278,23 +288,44 @@ fun BackupSettingsSection() {
 fun SettingsSectionTitle(title: String, icon: ImageVector) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = Modifier.padding(start = 16.dp, bottom = 6.dp, top = 16.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
     ) {
         Icon(
             imageVector = icon,
             contentDescription = title,
             tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(19.dp)
+            modifier = Modifier.size(20.dp)
         )
 
         Text(
             text = title,
-            style = MaterialTheme.typography.displayMedium,
-            fontSize = 17.sp,
+            style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.primary,
         )
     }
+}
+
+@Composable
+private fun SettingsGroupCard(
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp)),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        content = { Column(content = content) }
+    )
+}
+
+@Composable
+private fun SettingsSectionDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(horizontal = 16.dp),
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+    )
 }
 
 @Composable
@@ -314,22 +345,24 @@ fun SettingsItem(
     Row(
         modifier = itemModifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 16.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             imageVector = icon,
             contentDescription = title,
-            tint = MaterialTheme.colorScheme.secondary,
+            tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(24.dp)
         )
         Spacer(Modifier.width(16.dp))
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.displaySmall,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
             )
             if (subtitle != null) {
                 Text(
@@ -340,13 +373,13 @@ fun SettingsItem(
             }
         }
         if (trailingContent != null) {
-            Spacer(Modifier.width(16.dp))
+            Spacer(Modifier.width(12.dp))
             trailingContent()
         }
     }
 }
 
-@OptIn(ExperimentalTextApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @SuppressLint("DefaultLocale", "UnusedMaterial3ScaffoldPaddingParameter")
 @Composable
 fun SettingsView(
@@ -356,44 +389,52 @@ fun SettingsView(
     onChangelogClick: () -> Unit,
 ) {
     val context = LocalContext.current
+    val locale = LocalLocale.current.platformLocale
     val uriHandler = LocalUriHandler.current
     val haptic = LocalHapticFeedback.current
+    val snackbarHostState = remember { SnackbarHostState() }
 
     val appVersion = remember { getAppVersion(context) }
-
     val githubUrl = "https://github.com/Strawberry-Foundations/reply"
 
     var showDialog by remember { mutableStateOf(false) }
 
-    Scaffold(containerColor = Color.Transparent) { _ ->
+    Scaffold(
+        containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0),
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
+    ) { _ ->
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Appearance Section
             item {
                 SettingsSectionTitle(
                     title = stringResource(R.string.settings_section_appearance),
-                    icon = Icons.Default.ColorLens
+                    icon = Icons.Rounded.ColorLens
                 )
             }
             item {
-                SettingsItem(
-                    icon = Icons.Filled.Palette,
-                    title = stringResource(R.string.dynamic_colors),
-                    subtitle = stringResource(R.string.dynamic_colors_description),
-                    onClick = {
-                        onSettingsChange { copy(useDynamicColors = !settings.useDynamicColors) }
-                    },
-                    trailingContent = {
-                        Switch(
-                            checked = settings.useDynamicColors,
-                            onCheckedChange = { checked ->
-                                onSettingsChange { copy(useDynamicColors = checked) }
-                            }
-                        )
-                    }
-                )
+                SettingsGroupCard {
+                    SettingsItem(
+                        icon = Icons.Rounded.Palette,
+                        title = stringResource(R.string.dynamic_colors),
+                        subtitle = stringResource(R.string.dynamic_colors_description),
+                        onClick = {
+                            onSettingsChange { copy(useDynamicColors = !settings.useDynamicColors) }
+                        },
+                        trailingContent = {
+                            Switch(
+                                checked = settings.useDynamicColors,
+                                onCheckedChange = { checked ->
+                                    onSettingsChange { copy(useDynamicColors = checked) }
+                                }
+                            )
+                        }
+                    )
+                }
             }
 
             // Interaction Section
@@ -405,29 +446,106 @@ fun SettingsView(
             }
 
             item {
-                SettingsItem(
-                    icon = Icons.Rounded.Vibration,
-                    title = stringResource(R.string.haptic_feedback_title),
-                    subtitle = stringResource(R.string.haptic_feedback_description),
-                    onClick = {
-                        val newValue = !settings.useHapticFeedback
-                        if (newValue) {
-                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                        }
-                        onSettingsChange { copy(useHapticFeedback = newValue) }
-                    },
-                    trailingContent = {
-                        Switch(
-                            checked = settings.useHapticFeedback,
-                            onCheckedChange = { checked ->
-                                if (checked) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                }
-                                onSettingsChange { copy(useHapticFeedback = checked) }
+                SettingsGroupCard {
+                    SettingsItem(
+                        icon = Icons.Rounded.Vibration,
+                        title = stringResource(R.string.haptic_feedback_title),
+                        subtitle = stringResource(R.string.haptic_feedback_description),
+                        onClick = {
+                            val newValue = !settings.useHapticFeedback
+                            if (newValue) {
+                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                             }
-                        )
-                    }
+                            onSettingsChange { copy(useHapticFeedback = newValue) }
+                        },
+                        trailingContent = {
+                            Switch(
+                                checked = settings.useHapticFeedback,
+                                onCheckedChange = { checked ->
+                                    if (checked) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                    }
+                                    onSettingsChange { copy(useHapticFeedback = checked) }
+                                }
+                            )
+                        }
+                    )
+                }
+            }
+
+            // Workout Section
+            item {
+                SettingsSectionTitle(
+                    title = stringResource(R.string.settings_section_workout),
+                    icon = Icons.Rounded.FitnessCenter
                 )
+            }
+
+            item {
+                val restDurations = remember { listOf(45, 60, 90, 120, 180) }
+                SettingsGroupCard {
+                    SettingsItem(
+                        icon = Icons.Rounded.Timer,
+                        title = stringResource(R.string.auto_rest_timer_title),
+                        subtitle = stringResource(R.string.auto_rest_timer_description),
+                        onClick = {
+                            val newValue = !settings.autoStartRestTimer
+                            if (settings.useHapticFeedback && newValue) {
+                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            }
+                            onSettingsChange { copy(autoStartRestTimer = newValue) }
+                        },
+                        trailingContent = {
+                            Switch(
+                                checked = settings.autoStartRestTimer,
+                                onCheckedChange = { checked ->
+                                    if (settings.useHapticFeedback && checked) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                    }
+                                    onSettingsChange { copy(autoStartRestTimer = checked) }
+                                }
+                            )
+                        }
+                    )
+
+                    SettingsSectionDivider()
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.rest_duration_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            restDurations.forEach { seconds ->
+                                val selected = settings.defaultRestSeconds == seconds
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = {
+                                        if (settings.useHapticFeedback) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                        }
+                                        onSettingsChange { copy(defaultRestSeconds = seconds) }
+                                    },
+                                    label = {
+                                        Text(
+                                            text = "${seconds}s",
+                                            style = MaterialTheme.typography.titleSmall
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             // Weight Steps Section
@@ -439,212 +557,201 @@ fun SettingsView(
             }
 
             item {
-                Row(
-                    modifier = Modifier
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-
-                    IconButton(
-                        onClick = { showDialog = true },
-                        modifier = Modifier.size(32.dp),
-                        colors = IconButtonDefaults.iconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer
-                        ),
-                    ) {
-                        Icon(
-                            Icons.Filled.Edit, 
-                            contentDescription = stringResource(R.string.edit),
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                    VerticalDivider(
+                SettingsGroupCard {
+                    Column(
                         modifier = Modifier
-                            .height(28.dp)
-                            .padding(start = 8.dp, end = 8.dp),
-                        thickness = 2.dp
-                    )
-                    settings.weightSteps.sorted().forEach { step ->
-                        AssistChip(
-                            onClick = { },
-                            label = {
-                                Text(
-                                    text = step.toString(),
-                                    style = MaterialTheme.typography.titleMedium
-                                ) },
-                            modifier = Modifier.padding(end = 8.dp)
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            FilledTonalIconButton(
+                                onClick = { showDialog = true },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Edit,
+                                    contentDescription = stringResource(R.string.edit),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            VerticalDivider(
+                                modifier = Modifier
+                                    .height(28.dp)
+                                    .padding(horizontal = 10.dp),
+                                thickness = 1.dp
+                            )
+                            settings.weightSteps.sorted().forEach { step ->
+                                AssistChip(
+                                    onClick = { showDialog = true },
+                                    label = {
+                                        Text(
+                                            text = "${formatWeightValue(step, locale)} kg",
+                                            style = MaterialTheme.typography.titleSmall
+                                        )
+                                    },
+                                    modifier = Modifier.padding(end = 8.dp)
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = stringResource(R.string.tap_to_edit_steps),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 4.dp)
                         )
                     }
                 }
             }
 
-            item { HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 16.dp),
-            ) }
             // Backup & Sync Section
             item {
                 SettingsSectionTitle(
                     title = stringResource(R.string.backup_sync_section),
-                    icon = Icons.Filled.Sync
+                    icon = Icons.Rounded.Sync
                 )
             }
             item {
-                BackupSettingsSection()
+                SettingsGroupCard {
+                    BackupSettingsSection(snackbarHostState = snackbarHostState)
+                }
             }
-
-            item { HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 16.dp),
-            ) }
 
             // About Section
             item {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 6.dp, top = 16.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Info,
-                        contentDescription = stringResource(R.string.settings_section_about),
-                        tint = MaterialTheme.colorScheme.primary,
+                SettingsSectionTitle(
+                    title = stringResource(R.string.settings_section_about),
+                    icon = Icons.Rounded.Info
+                )
+            }
+
+            item {
+                SettingsGroupCard {
+                    Column(
                         modifier = Modifier
-                            .padding(end = 4.dp)
-                            .size(18.dp)
-                    )
-
-                    Text(
-                        text = stringResource(R.string.settings_section_about),
-                        style = MaterialTheme.typography.displayMedium,
-                        fontSize = 15.sp,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    var clickCount by remember { mutableIntStateOf(0) }
-                    var lastClickTime by remember { mutableLongStateOf(0L) }
-
-                    Image(
-                        painter = painterResource(R.drawable.splash),
-                        contentDescription = null,
-                        modifier = Modifier
-                            .size(58.dp)
-                            .clickable(
-                                indication = null,
-                                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                            ) {
-                                val currentTime = System.currentTimeMillis()
-                                if (currentTime - lastClickTime < 500) {
-                                    clickCount++
-                                } else {
-                                    clickCount = 1
-                                }
-                                lastClickTime = currentTime
-
-                                if (clickCount >= 5) {
-                                    clickCount = 0
-                                    onDebugClick()
-                                }
-                            },
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(R.string.app_name),
-                        style = MaterialTheme.typography.displayLarge,
-                        fontSize = 28.sp,
-                        lineHeight = 28.sp,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(R.string.app_motto),
-                        style = MaterialTheme.typography.displaySmall,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = stringResource(R.string.about_version, appVersion),
-                        style = MaterialTheme.typography.displaySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = stringResource(R.string.about_copyright),
-                        style = MaterialTheme.typography.displaySmall,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(R.string.about_all_rights_reserved),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                        var clickCount by remember { mutableIntStateOf(0) }
+                        var lastClickTime by remember { mutableLongStateOf(0L) }
+
                         Image(
-                            painter = painterResource(R.drawable.stbfnds),
+                            painter = painterResource(R.drawable.splash),
                             contentDescription = null,
-                            modifier = Modifier.size(32.dp).padding(end = 4.dp)
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clickable(
+                                    indication = null,
+                                    interactionSource = remember { MutableInteractionSource() }
+                                ) {
+                                    val currentTime = System.currentTimeMillis()
+                                    if (currentTime - lastClickTime < 500) {
+                                        clickCount++
+                                    } else {
+                                        clickCount = 1
+                                    }
+                                    lastClickTime = currentTime
+
+                                    if (clickCount >= 5) {
+                                        clickCount = 0
+                                        onDebugClick()
+                                    }
+                                },
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.displayLarge,
+                            fontSize = 28.sp,
+                            lineHeight = 28.sp,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = stringResource(R.string.app_motto),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(R.string.about_version, appVersion),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(R.string.about_copyright),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
                         )
                         Text(
-                            text = "#stbfnds",
-                            style = MaterialTheme.typography.displayMedium,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
+                            text = stringResource(R.string.about_all_rights_reserved),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Image(
+                                painter = painterResource(R.drawable.stbfnds),
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .padding(end = 6.dp)
+                            )
+                            Text(
+                                text = "#stbfnds",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                        Text(
+                            text = "Progress is the answer.",
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
                         )
                     }
-                    Text(
-                        text = "Progress is the answer.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
+
+                    SettingsSectionDivider()
+
+                    SettingsItem(
+                        icon = Icons.Rounded.Newspaper,
+                        title = stringResource(R.string.whats_new),
+                        onClick = onChangelogClick
+                    )
+
+                    SettingsSectionDivider()
+
+                    SettingsItem(
+                        icon = Icons.Rounded.Code,
+                        title = stringResource(R.string.settings_github),
+                        onClick = {
+                            try {
+                                uriHandler.openUri(githubUrl)
+                            } catch (_: Exception) {
+                                println("Could not open URL: $githubUrl")
+                            }
+                        }
                     )
                 }
             }
-            item { HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 16.dp),
-            ) }
-
-            item {
-                SettingsItem(Icons.Rounded.Newspaper,
-                    title = stringResource(R.string.whats_new),
-                    onClick = onChangelogClick
-                )
-            }
-            item {
-                SettingsItem(
-                    icon = Icons.Filled.Code,
-                    title = stringResource(R.string.settings_github),
-                    onClick = {
-                        try {
-                            uriHandler.openUri(githubUrl)
-                        } catch (_: Exception) {
-                            println("Could not open URL: $githubUrl")
-                        }
-                    }
-                )
-            }
         }
 
-        // Weight Steps Dialog
         if (showDialog) {
             WeightStepsDialog(
                 weightSteps = settings.weightSteps,

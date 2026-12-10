@@ -249,4 +249,24 @@
     <string name="debug_seconds_short">%1$ds</string>
     <string name="debug_note_value">Note: %1$s</string>
     <string name="new_workout">New workout</string>
+
+    <!-- Added UI improvements -->
+    <string name="no_workouts_yet">No workouts yet</string>
+    <string name="no_workouts_in_group">No workouts in this category</string>
+    <string name="add_first_workout_hint">Tap the button below to create your first workout</string>
+    <string name="training_paused">Training paused</string>
+    <string name="skip_rest">Skip</string>
+    <string name="add_rest_time">+15s</string>
+    <string name="delete_set">Remove set</string>
+    <string name="no_device_connected_hint">Connect a Wear OS watch or pull down to refresh</string>
+    <string name="syncing">Syncing…</string>
+    <string name="tap_to_edit_steps">Tap a chip or edit icon to customize steps</string>
+    <string name="edit_name_hint">Enter workout name</string>
+    <string name="archive">Archive</string>
+    <string name="archived_section">Archived (%1$d)</string>
+    <string name="unarchive">Restore</string>
+    <string name="settings_section_workout">Workout</string>
+    <string name="auto_rest_timer_title">Auto rest timer</string>
+    <string name="auto_rest_timer_description">Start timer automatically after each set</string>
+    <string name="rest_duration_title">Default rest duration</string>
 </resources>
