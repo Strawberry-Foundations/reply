@@ -4,4 +4,11 @@
     <string name="legs">Legs</string>
     <string name="other">Other</string>
     <string name="upper_body">Upper body</string>
+    <string name="exercise_type_weight_reps">Weight &amp; Reps</string>
+    <string name="exercise_type_bodyweight_reps">Bodyweight</string>
+    <string name="exercise_type_time_based">Timed</string>
+    <string name="exercise_type_cardio">Cardio</string>
+    <string name="set_type_warmup">Warm-up</string>
+    <string name="set_type_working">Working</string>
+    <string name="set_type_drop">Drop set</string>
 </resources>

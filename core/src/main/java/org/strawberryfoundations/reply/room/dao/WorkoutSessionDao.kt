@@ -13,16 +13,19 @@ import org.strawberryfoundations.reply.room.entities.WorkoutSession
 
 @Dao
 interface WorkoutSessionDao {
-    @Query("SELECT * FROM workout_sessions")
+    @Query("SELECT * FROM workout_sessions WHERE deleted_at IS NULL")
     fun getAll(): Flow<List<WorkoutSession>>
 
-    @Query("SELECT * FROM workout_sessions")
+    @Query("SELECT * FROM workout_sessions WHERE deleted_at IS NULL")
     suspend fun getAllOnce(): List<WorkoutSession>
 
-    @Query("SELECT * FROM workout_sessions WHERE status = 'ACTIVE' OR status = 'PAUSED' ORDER BY started_at DESC LIMIT 1")
+    @Query("SELECT * FROM workout_sessions")
+    suspend fun getAllIncludingDeletedOnce(): List<WorkoutSession>
+
+    @Query("SELECT * FROM workout_sessions WHERE (status = 'ACTIVE' OR status = 'PAUSED') AND deleted_at IS NULL ORDER BY started_at DESC LIMIT 1")
     fun getActiveSession(): Flow<WorkoutSession?>
 
-    @Query("SELECT * FROM workout_sessions WHERE id = :sessionId")
+    @Query("SELECT * FROM workout_sessions WHERE id = :sessionId AND deleted_at IS NULL")
     fun getSessionById(sessionId: Long): Flow<WorkoutSession?>
 
     @Query("SELECT * FROM workout_sessions WHERE id = :sessionId")
@@ -36,13 +39,16 @@ interface WorkoutSessionDao {
     """)
     suspend fun getExerciseById(sessionId: Long): Exercise?
 
-    @Query("SELECT * FROM workout_sessions WHERE exercise_id = :exerciseId ORDER BY started_at DESC")
+    @Query("SELECT * FROM workout_sessions WHERE exercise_id = :exerciseId AND deleted_at IS NULL ORDER BY started_at DESC")
     fun getSessionsByExercise(exerciseId: Long): Flow<List<WorkoutSession>>
 
-    @Query("SELECT * FROM workout_sessions WHERE status = :status ORDER BY started_at DESC")
+    @Query("SELECT * FROM workout_sessions WHERE exercise_id = :exerciseId AND deleted_at IS NULL ORDER BY started_at DESC")
+    suspend fun getSessionsByExerciseOnce(exerciseId: Long): List<WorkoutSession>
+
+    @Query("SELECT * FROM workout_sessions WHERE status = :status AND deleted_at IS NULL ORDER BY started_at DESC")
     fun getSessionsByStatus(status: SessionStatus): Flow<List<WorkoutSession>>
 
-    @Query("SELECT * FROM workout_sessions ORDER BY started_at DESC")
+    @Query("SELECT * FROM workout_sessions WHERE deleted_at IS NULL ORDER BY started_at DESC")
     fun getAllSessions(): Flow<List<WorkoutSession>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -54,8 +60,14 @@ interface WorkoutSessionDao {
     @Delete
     suspend fun delete(session: WorkoutSession)
 
-    @Query("DELETE FROM workout_sessions WHERE status = 'COMPLETED' OR status = 'CANCELLED'")
-    suspend fun deleteCompletedSessions()
+    @Query("UPDATE workout_sessions SET deleted_at = :deletedAt, updated_at = :deletedAt WHERE id = :id")
+    suspend fun softDelete(id: Long, deletedAt: Long = System.currentTimeMillis())
+
+    @Query("DELETE FROM workout_sessions")
+    suspend fun deleteAll()
+
+    @Query("UPDATE workout_sessions SET deleted_at = :deletedAt, updated_at = :deletedAt WHERE (status = 'COMPLETED' OR status = 'CANCELLED') AND deleted_at IS NULL")
+    suspend fun deleteCompletedSessions(deletedAt: Long = System.currentTimeMillis())
 
     @Query(
         """
@@ -64,20 +76,20 @@ interface WorkoutSessionDao {
             ended_at = :timestamp,
             elapsed_seconds = CAST((:timestamp - started_at) / 1000 AS INTEGER),
             updated_at = :timestamp
-        WHERE status = 'ACTIVE' OR status = 'PAUSED'
+        WHERE (status = 'ACTIVE' OR status = 'PAUSED') AND deleted_at IS NULL
         """
     )
     suspend fun cancelAllActiveSessions(timestamp: Long = System.currentTimeMillis())
 
-    @Query("SELECT COUNT(*) FROM workout_sessions WHERE status = 'ACTIVE' OR status = 'PAUSED'")
+    @Query("SELECT COUNT(*) FROM workout_sessions WHERE (status = 'ACTIVE' OR status = 'PAUSED') AND deleted_at IS NULL")
     suspend fun countActiveSessions(): Int
 
-    @Query("SELECT COUNT(*) FROM workout_sessions WHERE status = 'COMPLETED'")
+    @Query("SELECT COUNT(*) FROM workout_sessions WHERE status = 'COMPLETED' AND deleted_at IS NULL")
     suspend fun countCompletedSessions(): Int
 
-    @Query("SELECT * FROM workout_sessions WHERE status = 'ACTIVE' OR status = 'PAUSED' ORDER BY started_at DESC LIMIT 1")
+    @Query("SELECT * FROM workout_sessions WHERE (status = 'ACTIVE' OR status = 'PAUSED') AND deleted_at IS NULL ORDER BY started_at DESC LIMIT 1")
     suspend fun getActiveSessionOnce(): WorkoutSession?
 
-    @Query("SELECT * FROM workout_sessions ORDER BY started_at DESC LIMIT 1")
+    @Query("SELECT * FROM workout_sessions WHERE deleted_at IS NULL ORDER BY started_at DESC LIMIT 1")
     suspend fun getLatestSessionOnce(): WorkoutSession?
 }

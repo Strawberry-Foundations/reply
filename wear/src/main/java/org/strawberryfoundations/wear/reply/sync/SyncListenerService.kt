@@ -1,10 +1,13 @@
 package org.strawberryfoundations.wear.reply.sync
 
-import android.util.Log
-import android.widget.Toast
+import android.content.ComponentName
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
+import android.widget.Toast
 import androidx.core.net.toUri
+import androidx.wear.tiles.TileService
+import androidx.wear.watchface.complications.datasource.ComplicationDataSourceUpdateRequester
 import com.google.android.gms.wearable.ChannelClient
 import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataEventBuffer
@@ -20,6 +23,8 @@ import kotlinx.coroutines.launch
 import org.strawberryfoundations.reply.room.AppDatabase
 import org.strawberryfoundations.reply.sync.DataSyncSender
 import org.strawberryfoundations.reply.sync.SyncMergeHelper
+import org.strawberryfoundations.wear.reply.complication.ReplyComplicationService
+import org.strawberryfoundations.wear.reply.tile.MainTileService
 import java.io.InputStream
 
 
@@ -69,8 +74,17 @@ class SyncListenerService : WearableListenerService() {
             val result = SyncMergeHelper.applySnapshotJson(applicationContext, json)
             Log.i(
                 "SyncListenerService",
-                "Applied ${result.exercisesApplied} exercises and ${result.sessionsApplied} sessions from sync"
+                "Applied ${result.exercisesApplied} exercises, ${result.sessionsApplied} sessions, ${result.plansApplied} plans"
             )
+            runCatching {
+                TileService.getUpdater(applicationContext).requestUpdate(MainTileService::class.java)
+            }
+            runCatching {
+                ComplicationDataSourceUpdateRequester.create(
+                    applicationContext,
+                    ComponentName(applicationContext, ReplyComplicationService::class.java)
+                ).requestUpdateAll()
+            }
         } catch (e: Exception) {
             Log.e("SyncListenerService", "Failed to parse/store snapshot", e)
         }
@@ -126,16 +140,18 @@ class SyncListenerService : WearableListenerService() {
                 scope.launch {
                     try {
                         val db = AppDatabase.getInstance(applicationContext)
-                        val exercises = db.trainingDao().getAllIncludingArchivedOnce()
-                        val sessions = db.workoutSessionDao().getAllOnce()
+                        val exercises = db.trainingDao().getAllIncludingDeletedOnce()
+                        val sessions = db.workoutSessionDao().getAllIncludingDeletedOnce()
+                        val plans = db.workoutPlanDao().getAllIncludingDeletedOnce()
 
                         DataSyncSender.sendDbSnapshot(
                             context = applicationContext,
                             exercises = exercises,
                             workoutSessions = sessions,
+                            workoutPlans = plans,
                             isFromWearable = true
                         )
-                        Log.i("SyncListenerService", "Sent ${exercises.size} exercises and ${sessions.size} sessions to phone")
+                        Log.i("SyncListenerService", "Sent ${exercises.size} exercises, ${sessions.size} sessions, ${plans.size} plans to phone")
                     } catch (e: Exception) {
                         Log.e("SyncListenerService", "Failed to send data to phone", e)
                     }

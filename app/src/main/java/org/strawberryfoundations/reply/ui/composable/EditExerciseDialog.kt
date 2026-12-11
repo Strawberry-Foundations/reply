@@ -52,8 +52,10 @@ import org.strawberryfoundations.reply.R
 import org.strawberryfoundations.reply.core.AppSettings
 import org.strawberryfoundations.reply.room.entities.Exercise
 import org.strawberryfoundations.reply.room.entities.ExerciseGroup
+import org.strawberryfoundations.reply.room.entities.ExerciseType
 import org.strawberryfoundations.reply.room.entities.getExerciseGroupEmoji
 import org.strawberryfoundations.reply.room.entities.getExerciseGroupStringResource
+import org.strawberryfoundations.reply.room.entities.getExerciseTypeStringResource
 import org.strawberryfoundations.reply.core.util.colorToHex
 import org.strawberryfoundations.reply.core.util.hexToColor
 
@@ -76,6 +78,7 @@ fun EditExerciseDialog(
         mutableStateOf(exercise.weight?.let { if (it % 1.0 == 0.0) it.toInt().toString() else it.toString() } ?: "")
     }
     var selectedGroup by remember { mutableStateOf(exercise.group) }
+    var selectedType by remember { mutableStateOf(exercise.exerciseType) }
     var selectedColor by remember { mutableStateOf(exercise.color) }
     var showColorPicker by remember { mutableStateOf(false) }
     var shouldSave by remember { mutableStateOf(false) }
@@ -106,6 +109,7 @@ fun EditExerciseDialog(
                         note = note.trim(),
                         weight = weight,
                         group = selectedGroup,
+                        exerciseType = selectedType,
                         color = selectedColor,
                         updatedAt = System.currentTimeMillis()
                     )
@@ -137,6 +141,7 @@ fun EditExerciseDialog(
                 weight = weight,
                 weightText = weightText,
                 selectedGroup = selectedGroup,
+                selectedType = selectedType,
                 selectedColor = selectedColor,
                 onNameChange = { name = it },
                 onAltNameChange = { altName = it },
@@ -155,6 +160,7 @@ fun EditExerciseDialog(
                     }
                 },
                 onGroupChange = { selectedGroup = it },
+                onTypeChange = { selectedType = it },
                 onColorClick = { showColorPicker = true },
                 onSave = {
                     if (name.isNotBlank()) {
@@ -190,6 +196,7 @@ fun EditExerciseContent(
     weight: Double?,
     weightText: String,
     selectedGroup: ExerciseGroup,
+    selectedType: ExerciseType,
     selectedColor: String,
     onNameChange: (String) -> Unit,
     onAltNameChange: (String) -> Unit,
@@ -197,6 +204,7 @@ fun EditExerciseContent(
     onWeightTextChange: (String) -> Unit,
     onWeightStepChange: (Double) -> Unit,
     onGroupChange: (ExerciseGroup) -> Unit,
+    onTypeChange: (ExerciseType) -> Unit,
     onColorClick: () -> Unit,
     onSave: () -> Unit,
     onDismiss: () -> Unit,
@@ -343,6 +351,64 @@ fun EditExerciseContent(
                                     else
                                         MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = stringResource(R.string.exercise_type_label),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ExerciseType.entries.chunked(2).forEach { rowTypes ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            rowTypes.forEach { type ->
+                                val isSelected = selectedType == type
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp),
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.secondaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                    },
+                                    border = if (isSelected) {
+                                        BorderStroke(1.5.dp, MaterialTheme.colorScheme.secondary)
+                                    } else null,
+                                    onClick = { onTypeChange(type) }
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(horizontal = 10.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = getExerciseTypeStringResource(type),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            color = if (isSelected) {
+                                                MaterialTheme.colorScheme.onSecondaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

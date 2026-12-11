@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Notes
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -43,9 +44,6 @@ import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Unarchive
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -60,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -87,33 +86,40 @@ import org.strawberryfoundations.material.symbols.MaterialSymbols
 import org.strawberryfoundations.material.symbols.filled.Exercise
 import org.strawberryfoundations.wear.reply.R
 import org.strawberryfoundations.reply.core.AppSettings
+import org.strawberryfoundations.reply.core.util.Cookie9Shape
 import org.strawberryfoundations.reply.room.entities.Exercise
 import org.strawberryfoundations.reply.room.entities.ExerciseGroup
 import org.strawberryfoundations.reply.room.entities.SessionStatus
+import org.strawberryfoundations.reply.room.entities.WorkoutPlan
 import org.strawberryfoundations.reply.room.entities.formatWeight
 import org.strawberryfoundations.reply.room.entities.getExerciseGroupEmoji
 import org.strawberryfoundations.reply.room.entities.getExerciseGroupStringResource
 import org.strawberryfoundations.reply.room.viewmodels.ExerciseViewModel
+import org.strawberryfoundations.reply.room.viewmodels.WorkoutPlanViewModel
 import org.strawberryfoundations.reply.room.viewmodels.WorkoutSessionViewModel
+import org.strawberryfoundations.reply.sync.AutoSyncManager
 import org.strawberryfoundations.wear.reply.ui.composable.EditExerciseDialog
 import org.strawberryfoundations.reply.core.util.contrastColor
 import org.strawberryfoundations.reply.core.util.darkenColor
 import org.strawberryfoundations.reply.core.util.hexToColor
 import org.strawberryfoundations.wear.reply.ui.theme.AppColors
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun TrainingView(
     viewModel: ExerciseViewModel = viewModel(),
     sessionViewModel: WorkoutSessionViewModel = viewModel(),
+    planViewModel: WorkoutPlanViewModel = viewModel(),
     settings: AppSettings,
     onExerciseClick: (Long) -> Unit,
     onActiveWorkoutClick: (Long) -> Unit = {},
+    onStartRoutine: (WorkoutPlan) -> Unit = {},
 ) {
+    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val exercises by viewModel.trainings.collectAsState()
     val archivedExercises by viewModel.archivedTrainings.collectAsState()
     val activeSession by sessionViewModel.activeSession.collectAsState()
+    val plans by planViewModel.plans.collectAsState()
     val exercisesUi by viewModel.trainingsUi.collectAsState(initial = emptyList())
     val uiById = remember(exercisesUi) { exercisesUi.associateBy { it.exercise.id } }
 
@@ -299,7 +305,7 @@ fun TrainingView(
                                         .graphicsLayer { rotationZ = if (isPaused) 0f else rotation }
                                         .background(
                                             color = contentColor,
-                                            shape = MaterialShapes.Cookie9Sided.toShape()
+                                            shape = Cookie9Shape
                                         )
                                 )
                                 Icon(
@@ -309,6 +315,90 @@ fun TrainingView(
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
+                        }
+                    }
+                }
+            }
+
+            // Routines section (synced from phone)
+            if (plans.isNotEmpty()) {
+                item(key = "routines_header") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.PlaylistPlay,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.routines),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+                items(
+                    count = plans.size,
+                    key = { "plan_${plans[it].id}" }
+                ) { index ->
+                    val plan = plans[index]
+                    val validCount = plan.decodedItems().count { item ->
+                        exercises.any { ex ->
+                            (item.exerciseSyncId.isNotBlank() && ex.syncId == item.exerciseSyncId) ||
+                                (item.exerciseId > 0L && ex.id == item.exerciseId)
+                        }
+                    }
+                    Button(
+                        onClick = {
+                            if (settings.useHapticFeedback) {
+                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            }
+                            onStartRoutine(plan)
+                        },
+                        enabled = validCount > 0,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                            .minimumVerticalContentPadding(ButtonDefaults.minimumVerticalListContentPadding),
+                        transformation = SurfaceTransformation(transformationSpec),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 8.dp)
+                            ) {
+                                Text(
+                                    text = plan.name,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = stringResource(R.string.routine_exercises_count, validCount),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
                 }
@@ -375,7 +465,7 @@ fun TrainingView(
                                         ButtonDefaults.filledTonalButtonColors()
                                     },
                                     shape = if (isSelected) {
-                                        MaterialShapes.Cookie9Sided.toShape()
+                                        Cookie9Shape
                                     } else {
                                         CircleShape
                                     },
@@ -422,7 +512,7 @@ fun TrainingView(
                                 .size(44.dp)
                                 .background(
                                     color = MaterialTheme.colorScheme.primaryContainer,
-                                    shape = MaterialShapes.Cookie9Sided.toShape()
+                                    shape = Cookie9Shape
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
@@ -696,6 +786,7 @@ fun TrainingView(
                                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                 }
                                 viewModel.setArchived(archived.id, false)
+                                AutoSyncManager.scheduleSync(context)
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -759,6 +850,7 @@ fun TrainingView(
             ),
             onSave = { newExercise ->
                 viewModel.insert(newExercise)
+                AutoSyncManager.scheduleSync(context)
                 showCreateDialog = false
             },
             onDismiss = { showCreateDialog = false },

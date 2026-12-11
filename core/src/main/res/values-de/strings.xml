@@ -4,4 +4,11 @@
     <string name="legs">Beine</string>
     <string name="other">Sonstiges</string>
     <string name="upper_body">Oberkörper</string>
+    <string name="exercise_type_weight_reps">Gewicht &amp; Wdh.</string>
+    <string name="exercise_type_bodyweight_reps">Eigengewicht</string>
+    <string name="exercise_type_time_based">Zeitbasiert</string>
+    <string name="exercise_type_cardio">Cardio</string>
+    <string name="set_type_warmup">Aufwärmen</string>
+    <string name="set_type_working">Arbeitssatz</string>
+    <string name="set_type_drop">Drop-Set</string>
 </resources>

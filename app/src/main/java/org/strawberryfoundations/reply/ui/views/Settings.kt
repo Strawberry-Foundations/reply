@@ -26,15 +26,19 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Upload
@@ -88,8 +92,10 @@ import org.strawberryfoundations.reply.R
 import org.strawberryfoundations.reply.core.AppSettings
 import org.strawberryfoundations.reply.core.BackupManager
 import org.strawberryfoundations.reply.core.getAppVersion
+import org.strawberryfoundations.reply.health.HealthConnectManager
 import org.strawberryfoundations.reply.room.entities.formatWeightValue
 import org.strawberryfoundations.reply.ui.composable.WeightStepsDialog
+import org.strawberryfoundations.reply.widget.ReplyGlanceWidget
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -98,13 +104,18 @@ import java.util.Locale
 @SuppressLint("LocalContextGetResourceValueCall")
 @Composable
 fun BackupSettingsSection(
+    settings: AppSettings,
+    onSettingsChange: (AppSettings.() -> AppSettings) -> Unit,
     snackbarHostState: SnackbarHostState? = null
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
     val backupManager = remember { BackupManager(context) }
 
     var isExporting by remember { mutableStateOf(false) }
+    var isExportingCsv by remember { mutableStateOf(false) }
+    var isExportingHealthConnect by remember { mutableStateOf(false) }
     var isImporting by remember { mutableStateOf(false) }
     var isMerging by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
@@ -113,6 +124,53 @@ fun BackupSettingsSection(
     fun notifyUser(message: String) {
         snackbarHostState?.let { host ->
             coroutineScope.launch { host.showSnackbar(message) }
+        }
+    }
+
+    fun runHealthConnectExport() {
+        coroutineScope.launch {
+            isExportingHealthConnect = true
+            val message = try {
+                val count = HealthConnectManager.exportCompletedSessions(context)
+                context.getString(R.string.health_connect_exported, count)
+            } catch (e: Exception) {
+                context.getString(R.string.backup_error, e.message ?: "")
+            }
+            isExportingHealthConnect = false
+            notifyUser(message)
+        }
+    }
+
+    val healthConnectPermissionLauncher = rememberLauncherForActivityResult(
+        contract = HealthConnectManager.createPermissionRequestContract()
+    ) { granted ->
+        if (granted.containsAll(HealthConnectManager.PERMISSIONS)) {
+            runHealthConnectExport()
+        } else {
+            notifyUser(context.getString(R.string.health_connect_permission_denied))
+        }
+    }
+
+    // CSV Export Launcher
+    val csvExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        uri?.let {
+            coroutineScope.launch {
+                isExportingCsv = true
+                val message = try {
+                    val outputStream = context.contentResolver.openOutputStream(it)
+                    if (outputStream != null && backupManager.exportSessionsCsv(outputStream)) {
+                        context.getString(R.string.csv_export_success)
+                    } else {
+                        context.getString(R.string.csv_export_failed)
+                    }
+                } catch (e: Exception) {
+                    context.getString(R.string.backup_error, e.message ?: "")
+                }
+                isExportingCsv = false
+                notifyUser(message)
+            }
         }
     }
 
@@ -243,11 +301,39 @@ fun BackupSettingsSection(
         )
     }
 
+    val isBusy = isExporting || isExportingCsv || isExportingHealthConnect || isImporting || isMerging
+
+    SettingsItem(
+        icon = Icons.Rounded.AutoAwesome,
+        title = stringResource(R.string.auto_sync_title),
+        subtitle = stringResource(R.string.auto_sync_description),
+        onClick = {
+            val newValue = !settings.autoSyncEnabled
+            if (settings.useHapticFeedback && newValue) {
+                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+            }
+            onSettingsChange { copy(autoSyncEnabled = newValue) }
+        },
+        trailingContent = {
+            Switch(
+                checked = settings.autoSyncEnabled,
+                onCheckedChange = { checked ->
+                    if (settings.useHapticFeedback && checked) {
+                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                    }
+                    onSettingsChange { copy(autoSyncEnabled = checked) }
+                }
+            )
+        }
+    )
+
+    SettingsSectionDivider()
+
     SettingsItem(
         icon = Icons.Rounded.Upload,
         title = stringResource(R.string.backup_export),
         subtitle = stringResource(R.string.backup_export_desc_with_trainings),
-        onClick = if (!isExporting && !isImporting && !isMerging) {
+        onClick = if (!isBusy) {
             {
                 val timestamp = SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.getDefault()).format(Date())
                 exportLauncher.launch("reply_backup_$timestamp.json")
@@ -266,10 +352,63 @@ fun BackupSettingsSection(
     SettingsSectionDivider()
 
     SettingsItem(
+        icon = Icons.Rounded.TableChart,
+        title = stringResource(R.string.export_csv),
+        subtitle = stringResource(R.string.backup_export_desc_with_trainings),
+        onClick = if (!isBusy) {
+            {
+                val timestamp = SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.getDefault()).format(Date())
+                csvExportLauncher.launch("reply_sessions_$timestamp.csv")
+            }
+        } else null,
+        trailingContent = if (isExportingCsv) {
+            {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(20.dp),
+                    strokeWidth = 2.dp
+                )
+            }
+        } else null
+    )
+
+    SettingsSectionDivider()
+
+    SettingsItem(
+        icon = Icons.Rounded.HealthAndSafety,
+        title = stringResource(R.string.health_connect_title),
+        subtitle = stringResource(R.string.health_connect_sync),
+        onClick = if (!isBusy) {
+            {
+                if (!HealthConnectManager.isAvailable(context)) {
+                    notifyUser(context.getString(R.string.health_connect_unavailable))
+                } else {
+                    coroutineScope.launch {
+                        if (HealthConnectManager.hasAllPermissions(context)) {
+                            runHealthConnectExport()
+                        } else {
+                            healthConnectPermissionLauncher.launch(HealthConnectManager.PERMISSIONS)
+                        }
+                    }
+                }
+            }
+        } else null,
+        trailingContent = if (isExportingHealthConnect) {
+            {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(20.dp),
+                    strokeWidth = 2.dp
+                )
+            }
+        } else null
+    )
+
+    SettingsSectionDivider()
+
+    SettingsItem(
         icon = Icons.Rounded.Download,
         title = stringResource(R.string.backup_import),
         subtitle = stringResource(R.string.backup_import_desc_with_trainings),
-        onClick = if (!isExporting && !isImporting && !isMerging) {
+        onClick = if (!isBusy) {
             { importLauncher.launch(arrayOf("application/json")) }
         } else null,
         trailingContent = if (isImporting || isMerging) {
@@ -483,6 +622,8 @@ fun SettingsView(
 
             item {
                 val restDurations = remember { listOf(45, 60, 90, 120, 180) }
+                val weeklyGoals = remember { listOf(2, 3, 4, 5, 6, 7) }
+                val settingsScope = rememberCoroutineScope()
                 SettingsGroupCard {
                     SettingsItem(
                         icon = Icons.Rounded.Timer,
@@ -503,6 +644,32 @@ fun SettingsView(
                                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                     }
                                     onSettingsChange { copy(autoStartRestTimer = checked) }
+                                }
+                            )
+                        }
+                    )
+
+                    SettingsSectionDivider()
+
+                    SettingsItem(
+                        icon = Icons.AutoMirrored.Rounded.TrendingUp,
+                        title = stringResource(R.string.auto_update_weight_title),
+                        subtitle = stringResource(R.string.auto_update_weight_description),
+                        onClick = {
+                            val newValue = !settings.autoUpdateExerciseWeight
+                            if (settings.useHapticFeedback && newValue) {
+                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            }
+                            onSettingsChange { copy(autoUpdateExerciseWeight = newValue) }
+                        },
+                        trailingContent = {
+                            Switch(
+                                checked = settings.autoUpdateExerciseWeight,
+                                onCheckedChange = { checked ->
+                                    if (settings.useHapticFeedback && checked) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                    }
+                                    onSettingsChange { copy(autoUpdateExerciseWeight = checked) }
                                 }
                             )
                         }
@@ -538,6 +705,47 @@ fun SettingsView(
                                     label = {
                                         Text(
                                             text = "${seconds}s",
+                                            style = MaterialTheme.typography.titleSmall
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    SettingsSectionDivider()
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.weekly_goal),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            weeklyGoals.forEach { goal ->
+                                val selected = settings.weeklyGoalSessions == goal
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = {
+                                        if (settings.useHapticFeedback) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                        }
+                                        onSettingsChange { copy(weeklyGoalSessions = goal) }
+                                        settingsScope.launch {
+                                            runCatching { ReplyGlanceWidget.refresh(context) }
+                                        }
+                                    },
+                                    label = {
+                                        Text(
+                                            text = "$goal / wk",
                                             style = MaterialTheme.typography.titleSmall
                                         )
                                     }
@@ -617,7 +825,11 @@ fun SettingsView(
             }
             item {
                 SettingsGroupCard {
-                    BackupSettingsSection(snackbarHostState = snackbarHostState)
+                    BackupSettingsSection(
+                        settings = settings,
+                        onSettingsChange = onSettingsChange,
+                        snackbarHostState = snackbarHostState
+                    )
                 }
             }
 

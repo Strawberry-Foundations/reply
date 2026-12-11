@@ -7,15 +7,21 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import org.strawberryfoundations.reply.room.dao.ExerciseDao
+import org.strawberryfoundations.reply.room.dao.WorkoutPlanDao
 import org.strawberryfoundations.reply.room.dao.WorkoutSessionDao
 import org.strawberryfoundations.reply.room.entities.Exercise
+import org.strawberryfoundations.reply.room.entities.WorkoutPlan
 import org.strawberryfoundations.reply.room.entities.WorkoutSession
 
 
-@Database(entities = [Exercise::class, WorkoutSession::class], version = 7)
+@Database(
+    entities = [Exercise::class, WorkoutSession::class, WorkoutPlan::class],
+    version = 8
+)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun trainingDao(): ExerciseDao
     abstract fun workoutSessionDao(): WorkoutSessionDao
+    abstract fun workoutPlanDao(): WorkoutPlanDao
 
     companion object {
         @Volatile private var INSTANCE: AppDatabase? = null
@@ -105,6 +111,29 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE trainings ADD COLUMN exercise_type TEXT NOT NULL DEFAULT 'WEIGHT_REPS'")
+                db.execSQL("ALTER TABLE trainings ADD COLUMN deleted_at INTEGER NULL")
+                db.execSQL("ALTER TABLE workout_sessions ADD COLUMN deleted_at INTEGER NULL")
+                db.execSQL("ALTER TABLE workout_sessions ADD COLUMN plan_id INTEGER NULL")
+                db.execSQL("ALTER TABLE workout_sessions ADD COLUMN avg_heart_rate INTEGER NULL")
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS workout_plans (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        name TEXT NOT NULL,
+                        description TEXT NOT NULL DEFAULT '',
+                        color TEXT NOT NULL DEFAULT '',
+                        items_json TEXT NOT NULL DEFAULT '[]',
+                        created_at INTEGER NOT NULL DEFAULT 0,
+                        updated_at INTEGER NOT NULL DEFAULT 0,
+                        deleted_at INTEGER NULL,
+                        sync_id TEXT NOT NULL DEFAULT ''
+                    )
+                """.trimIndent())
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -116,7 +145,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_3_4,
                         MIGRATION_4_5,
                         MIGRATION_5_6,
-                        MIGRATION_6_7
+                        MIGRATION_6_7,
+                        MIGRATION_7_8
                     )
                     .build().also { INSTANCE = it }
             }

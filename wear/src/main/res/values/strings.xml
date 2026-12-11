@@ -148,4 +148,25 @@
 
     <!-- Tile -->
     <string name="tile_start">Start</string>
+    <string name="tile_this_week">%1$d/%2$d this week</string>
+    <string name="tile_quick_start">Quick start</string>
+
+    <!-- v3.1 Optimizations & New Features -->
+    <string name="routines">Routines</string>
+    <string name="routine_exercises_count">%1$d exercises</string>
+    <string name="routine_progress">Routine · %1$d/%2$d</string>
+    <string name="next_exercise">Next: %1$s</string>
+    <string name="finish_routine">Finish</string>
+    <string name="edit_set">Edit set</string>
+    <string name="set_type">Set type</string>
+    <string name="new_pr_short">New PR!</string>
+    <string name="heart_rate_bpm">%1$d bpm</string>
+    <string name="auto_sync_title">Auto-sync</string>
+    <string name="auto_sync_description">Sync after workouts</string>
+    <string name="auto_update_weight_title">Auto-update weight</string>
+    <string name="auto_update_weight_description">Save new weight to exercise</string>
+    <string name="auto_sync_status_syncing">Auto-syncing…</string>
+    <string name="auto_sync_status_synced">Synced</string>
+    <string name="rotary_hint">Turn crown to adjust</string>
+    <string name="estimated_1rm">1RM</string>
 </resources>

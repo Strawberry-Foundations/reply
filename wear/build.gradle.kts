@@ -64,7 +64,7 @@ dependencies {
     implementation(libs.wear.input)
     implementation(libs.wear.ongoing)
     implementation(libs.wear.gms.playservices)
-    implementation(libs.androidx.material3)
+    implementation(libs.androidx.health.services.client)
 
     // Material icons
     implementation(libs.androidx.material.icons.core)

@@ -59,7 +59,12 @@ dependencies {
     // Serialization & Coroutines
     api(libs.kotlinx.serialization.json)
     api(libs.kotlinx.coroutines.android)
+    api(libs.kotlinx.coroutines.play.services)
 
     // Wearable Data Layer
     api(libs.wear.gms.playservices)
+
+    // Testing
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

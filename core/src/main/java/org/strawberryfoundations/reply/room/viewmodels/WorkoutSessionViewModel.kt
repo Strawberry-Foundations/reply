@@ -10,9 +10,16 @@ import kotlinx.coroutines.launch
 import org.strawberryfoundations.reply.room.AppDatabase
 import org.strawberryfoundations.reply.room.entities.SessionStatus
 import org.strawberryfoundations.reply.room.entities.WorkoutSession
+import org.strawberryfoundations.reply.sync.AutoSyncManager
+import java.util.concurrent.ConcurrentHashMap
 
 class WorkoutSessionViewModel(application: Application) : AndroidViewModel(application) {
+    private val appContext = application.applicationContext
     private val dao = AppDatabase.getInstance(application).workoutSessionDao()
+
+    private val sessionByIdCache = ConcurrentHashMap<Long, StateFlow<WorkoutSession?>>()
+    private val sessionsByExerciseCache = ConcurrentHashMap<Long, StateFlow<List<WorkoutSession>>>()
+    private val sessionsByStatusCache = ConcurrentHashMap<SessionStatus, StateFlow<List<WorkoutSession>>>()
 
     val allSessions: StateFlow<List<WorkoutSession>> = dao.getAllSessions()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -20,34 +27,36 @@ class WorkoutSessionViewModel(application: Application) : AndroidViewModel(appli
     val activeSession: StateFlow<WorkoutSession?> = dao.getActiveSession()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    fun getSessionById(sessionId: Long): StateFlow<WorkoutSession?> {
-        return dao.getSessionById(sessionId)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
-    }
+    fun getSessionById(sessionId: Long): StateFlow<WorkoutSession?> =
+        sessionByIdCache.getOrPut(sessionId) {
+            dao.getSessionById(sessionId)
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+        }
 
-    fun getSessionsByExercise(exerciseId: Long): StateFlow<List<WorkoutSession>> {
-        return dao.getSessionsByExercise(exerciseId)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-    }
+    fun getSessionsByExercise(exerciseId: Long): StateFlow<List<WorkoutSession>> =
+        sessionsByExerciseCache.getOrPut(exerciseId) {
+            dao.getSessionsByExercise(exerciseId)
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        }
 
-    fun getSessionsByStatus(status: SessionStatus): StateFlow<List<WorkoutSession>> {
-        return dao.getSessionsByStatus(status)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-    }
+    fun getSessionsByStatus(status: SessionStatus): StateFlow<List<WorkoutSession>> =
+        sessionsByStatusCache.getOrPut(status) {
+            dao.getSessionsByStatus(status)
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        }
 
-    suspend fun getSessionByIdOnce(sessionId: Long): WorkoutSession? {
-        return dao.getSessionByIdOnce(sessionId)
-    }
+    suspend fun getSessionByIdOnce(sessionId: Long): WorkoutSession? =
+        dao.getSessionByIdOnce(sessionId)
 
-    suspend fun getActiveSessionOnce(): WorkoutSession? {
-        return dao.getActiveSessionOnce()
-    }
+    suspend fun getActiveSessionOnce(): WorkoutSession? =
+        dao.getActiveSessionOnce()
+
+    suspend fun getAllIncludingDeletedOnce(): List<WorkoutSession> =
+        dao.getAllIncludingDeletedOnce()
 
     suspend fun getExerciseForSession(sessionId: Long) = dao.getExerciseById(sessionId)
 
-    suspend fun countActiveSessions(): Int {
-        return dao.countActiveSessions()
-    }
+    suspend fun countActiveSessions(): Int = dao.countActiveSessions()
 
     fun insert(session: WorkoutSession, onComplete: (Long) -> Unit = {}) {
         viewModelScope.launch {
@@ -57,18 +66,32 @@ class WorkoutSessionViewModel(application: Application) : AndroidViewModel(appli
     }
 
     fun update(session: WorkoutSession) {
-        viewModelScope.launch { dao.update(session) }
+        viewModelScope.launch {
+            dao.update(session)
+            if (session.status == SessionStatus.COMPLETED || session.status == SessionStatus.CANCELLED) {
+                AutoSyncManager.scheduleSync(appContext)
+            }
+        }
     }
 
     fun delete(session: WorkoutSession) {
-        viewModelScope.launch { dao.delete(session) }
+        viewModelScope.launch {
+            dao.softDelete(session.id)
+            AutoSyncManager.scheduleSync(appContext)
+        }
     }
 
     fun deleteCompletedSessions() {
-        viewModelScope.launch { dao.deleteCompletedSessions() }
+        viewModelScope.launch {
+            dao.deleteCompletedSessions()
+            AutoSyncManager.scheduleSync(appContext)
+        }
     }
 
     fun cancelAllActiveSessions() {
-        viewModelScope.launch { dao.cancelAllActiveSessions() }
+        viewModelScope.launch {
+            dao.cancelAllActiveSessions()
+            AutoSyncManager.scheduleSync(appContext)
+        }
     }
 }

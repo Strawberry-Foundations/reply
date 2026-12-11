@@ -29,11 +29,14 @@ import androidx.wear.tiles.TileBuilders
 import com.google.android.horologist.annotations.ExperimentalHorologistApi
 import com.google.android.horologist.tiles.SuspendingTileService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import org.strawberryfoundations.wear.reply.MainActivity
-import org.strawberryfoundations.wear.reply.R
+import org.strawberryfoundations.reply.core.SettingsDataStore
+import org.strawberryfoundations.reply.core.stats.WorkoutStats
 import org.strawberryfoundations.reply.room.AppDatabase
 import org.strawberryfoundations.reply.room.entities.SessionStatus
+import org.strawberryfoundations.wear.reply.MainActivity
+import org.strawberryfoundations.wear.reply.R
 
 private const val RESOURCES_VERSION = "2"
 private const val ICON_ID = "ic_workout"
@@ -44,7 +47,8 @@ data class WorkoutTileState(
     val secondaryText: String,
     val progress: Float,
     val actionLabel: String,
-    val activeExerciseId: Long? = null
+    val activeExerciseId: Long? = null,
+    val quickStartExerciseId: Long? = null
 )
 
 @OptIn(ExperimentalHorologistApi::class)
@@ -111,38 +115,39 @@ class MainTileService : SuspendingTileService() {
             )
         }
 
-        val latestSession = sessionDao.getLatestSessionOnce()
-        if (latestSession != null) {
-            val exercise = exerciseDao.getById(latestSession.exerciseId)
-            val totalSets = latestSession.totalSets
-            val primaryText = if (totalSets != null && totalSets > 0) {
-                "${latestSession.setsCompleted} / $totalSets"
-            } else {
-                "${latestSession.setsCompleted} ${getString(R.string.sets)}"
-            }
-            val progress = if (totalSets != null && totalSets > 0) {
-                (latestSession.setsCompleted.toFloat() / totalSets).coerceIn(0f, 1f)
-            } else if (latestSession.setsCompleted > 0) {
-                1f
-            } else {
-                0f
-            }
+        // Idle state: show weekly goal progress ring + 1-tap quick-launch for most recent exercise
+        val settings = runCatching {
+            SettingsDataStore(applicationContext).settingsFlow.first()
+        }.getOrNull()
+        val weeklyGoal = (settings?.weeklyGoalSessions ?: 4).coerceAtLeast(1)
+        val exercises = exerciseDao.getAllIncludingArchivedOnce()
+        val sessions = sessionDao.getAllOnce()
+        val dashboard = WorkoutStats.computeGlobalDashboardStats(
+            exercises = exercises,
+            sessions = sessions,
+            weeklyGoal = weeklyGoal
+        )
+        val recentExercises = exerciseDao.getRecentExercisesOnce(limit = 3)
+        val quickExercise = recentExercises.firstOrNull()
+        val weeklyProgress = (dashboard.sessionsThisWeek.toFloat() / weeklyGoal).coerceIn(0f, 1f)
+
+        if (quickExercise != null) {
             return@withContext WorkoutTileState(
-                title = getString(R.string.app_name),
-                primaryText = primaryText,
-                secondaryText = exercise?.name ?: getString(R.string.workout),
-                progress = progress,
-                actionLabel = getString(R.string.tile_start)
+                title = getString(R.string.tile_this_week, dashboard.sessionsThisWeek, weeklyGoal),
+                primaryText = "${dashboard.sessionsThisWeek}/$weeklyGoal",
+                secondaryText = quickExercise.name,
+                progress = weeklyProgress,
+                actionLabel = getString(R.string.tile_quick_start),
+                quickStartExerciseId = quickExercise.id
             )
         }
 
         val exerciseCount = exerciseDao.countActiveExercises()
-        val latestExercise = exerciseDao.getLatestOnce()
         WorkoutTileState(
             title = getString(R.string.app_name),
             primaryText = exerciseCount.toString(),
-            secondaryText = latestExercise?.name ?: getString(R.string.workouts),
-            progress = 0f,
+            secondaryText = getString(R.string.workouts),
+            progress = weeklyProgress,
             actionLabel = getString(R.string.tile_start)
         )
     }
@@ -155,12 +160,23 @@ object ReplyTileRenderer {
         deviceParameters: DeviceParameters,
         data: WorkoutTileState
     ): LayoutElement = materialScope(context, deviceParameters) {
+        val cardClick = launchAppClickable(
+            context = context,
+            exerciseId = data.activeExerciseId,
+            quickStart = false
+        )
+        val actionClick = launchAppClickable(
+            context = context,
+            exerciseId = data.activeExerciseId ?: data.quickStartExerciseId,
+            quickStart = data.activeExerciseId == null && data.quickStartExerciseId != null
+        )
+
         primaryLayout(
             titleSlot = { text(data.title.layoutString) },
             margins = PrimaryLayoutMargins.MIN_PRIMARY_LAYOUT_MARGIN,
             mainSlot = {
                 graphicDataCard(
-                    onClick = launchAppClickable(context, data.activeExerciseId),
+                    onClick = cardClick,
                     height = expand(),
                     colors = filledTonalCardColors(),
                     title = {
@@ -203,7 +219,7 @@ object ReplyTileRenderer {
                 )
             },
             bottomSlot = {
-                textEdgeButton(onClick = launchAppClickable(context, data.activeExerciseId)) {
+                textEdgeButton(onClick = actionClick) {
                     text(data.actionLabel.layoutString)
                 }
             }
@@ -226,7 +242,8 @@ object ReplyTileRenderer {
 
     private fun launchAppClickable(
         context: Context,
-        exerciseId: Long? = null
+        exerciseId: Long? = null,
+        quickStart: Boolean = false
     ): ModifiersBuilders.Clickable {
         val activityBuilder = ActionBuilders.AndroidActivity.Builder()
             .setPackageName(context.packageName)
@@ -237,6 +254,14 @@ object ReplyTileRenderer {
                 MainActivity.EXTRA_EXERCISE_ID,
                 ActionBuilders.AndroidLongExtra.Builder()
                     .setValue(exerciseId)
+                    .build()
+            )
+        }
+        if (quickStart) {
+            activityBuilder.addKeyToExtraMapping(
+                MainActivity.EXTRA_QUICK_START,
+                ActionBuilders.AndroidBooleanExtra.Builder()
+                    .setValue(true)
                     .build()
             )
         }

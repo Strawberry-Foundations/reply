@@ -5,6 +5,8 @@ import android.os.VibrationEffect
 import android.os.VibratorManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -17,42 +19,49 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.rotary.onRotaryScrollEvent
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -82,36 +91,50 @@ import androidx.wear.compose.material3.PagerScaffoldDefaults
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
 import kotlinx.coroutines.delay
-import kotlinx.serialization.json.Json
+import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import org.strawberryfoundations.material.symbols.MaterialSymbols
 import org.strawberryfoundations.material.symbols.default.Check
-import org.strawberryfoundations.wear.reply.R
 import org.strawberryfoundations.reply.core.AppSettings
+import org.strawberryfoundations.reply.core.stats.PrHit
+import org.strawberryfoundations.reply.core.stats.WorkoutStats
+import org.strawberryfoundations.reply.core.util.Cookie9Shape
+import org.strawberryfoundations.reply.core.util.formatDuration
 import org.strawberryfoundations.reply.room.entities.SessionStatus
+import org.strawberryfoundations.reply.room.entities.SetType
 import org.strawberryfoundations.reply.room.entities.WorkoutSet
+import org.strawberryfoundations.reply.room.entities.WorkoutSetJson
 import org.strawberryfoundations.reply.room.entities.formatWeight
 import org.strawberryfoundations.reply.room.entities.formatWeightValue
 import org.strawberryfoundations.reply.room.entities.getExerciseGroupEmoji
+import org.strawberryfoundations.reply.room.entities.getSetTypeStringResource
 import org.strawberryfoundations.reply.room.viewmodels.ExerciseViewModel
 import org.strawberryfoundations.reply.room.viewmodels.WorkoutSessionViewModel
+import org.strawberryfoundations.reply.sync.AutoSyncManager
+import org.strawberryfoundations.wear.reply.R
+import org.strawberryfoundations.wear.reply.services.RestTimerAlarmHelper
+import org.strawberryfoundations.wear.reply.services.WearHeartRateMonitor
 import org.strawberryfoundations.wear.reply.services.WorkoutService
 import org.strawberryfoundations.wear.reply.ui.composable.RepsInputDialog
 import org.strawberryfoundations.wear.reply.ui.composable.StopActiveExercise
 import org.strawberryfoundations.wear.reply.ui.theme.AppColors
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ActiveExerciseScreen(
     exerciseId: Long,
     sessionViewModel: WorkoutSessionViewModel = viewModel(),
     exerciseViewModel: ExerciseViewModel = viewModel(),
     settings: AppSettings,
+    routineProgress: Pair<Int, Int>? = null,
+    nextRoutineExerciseName: String? = null,
+    onAdvanceRoutine: (() -> Unit)? = null,
     onComplete: () -> Unit
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val isLargeScreen = LocalConfiguration.current.screenWidthDp >= 220
     val page0ListState = rememberTransformingLazyColumnState()
     val page1ListState = rememberTransformingLazyColumnState()
 
@@ -123,19 +146,15 @@ fun ActiveExerciseScreen(
         sessionViewModel.getSessionsByExercise(exerciseId)
     }.collectAsState()
 
-    val lastCompletedSession = remember(exerciseSessions, activeSession?.id) {
-        exerciseSessions.firstOrNull {
+    val previousCompletedSessions = remember(exerciseSessions, activeSession?.id) {
+        exerciseSessions.filter {
             it.status == SessionStatus.COMPLETED && it.id != activeSession?.id
         }
     }
+    val lastCompletedSession = previousCompletedSessions.firstOrNull()
 
     val currentSets = remember(activeSession?.setsHistory) {
-        val raw = activeSession?.setsHistory ?: return@remember emptyList()
-        try {
-            Json.decodeFromString<List<WorkoutSet>>(raw)
-        } catch (_: Exception) {
-            emptyList()
-        }
+        WorkoutSetJson.decode(activeSession?.setsHistory)
     }
 
     var currentWeight by remember { mutableDoubleStateOf(0.0) }
@@ -144,7 +163,24 @@ fun ActiveExerciseScreen(
     var restEndsAtMillis by remember { mutableLongStateOf(0L) }
 
     var showRepsDialog by remember { mutableStateOf(false) }
+    var editingSetIndex by remember { mutableStateOf<Int?>(null) }
     var showStopDialog by remember { mutableStateOf(false) }
+    var lastPrHit by remember { mutableStateOf<PrHit?>(null) }
+
+    // Live heart rate monitoring via Wear Health Services
+    val heartRateMonitor = remember(context) { WearHeartRateMonitor(context) }
+    val currentBpm by heartRateMonitor.currentBpm.collectAsState()
+
+    LaunchedEffect(activeSession?.id) {
+        if (activeSession != null) {
+            heartRateMonitor.start()
+        }
+    }
+    DisposableEffect(heartRateMonitor) {
+        onDispose {
+            scope.launch { heartRateMonitor.stop() }
+        }
+    }
 
     val ambientModeManager = LocalAmbientModeManager.current
     val isAmbient = ambientModeManager?.currentAmbientMode is AmbientMode.Ambient
@@ -152,6 +188,7 @@ fun ActiveExerciseScreen(
     val stopRest: () -> Unit = {
         restEndsAtMillis = 0L
         restRemainingSeconds = 0
+        RestTimerAlarmHelper.cancelRestEndAlarm(context)
         activeSession?.let { session ->
             if (session.isResting || session.restTimerSeconds != 0) {
                 val updated = session.copy(
@@ -169,6 +206,7 @@ fun ActiveExerciseScreen(
         val duration = seconds.coerceAtLeast(5)
         restEndsAtMillis = System.currentTimeMillis() + (duration * 1000L)
         restRemainingSeconds = duration
+        RestTimerAlarmHelper.scheduleRestEndAlarm(context, duration)
         activeSession?.let { session ->
             val updated = session.copy(
                 isResting = true,
@@ -189,6 +227,7 @@ fun ActiveExerciseScreen(
             } else {
                 restEndsAtMillis = newEnd
                 restRemainingSeconds = rem
+                RestTimerAlarmHelper.scheduleRestEndAlarm(context, rem)
                 activeSession?.let { session ->
                     val updated = session.copy(
                         restTimerSeconds = rem,
@@ -198,6 +237,47 @@ fun ActiveExerciseScreen(
                     WorkoutService.updateSession(context, updated)
                 }
             }
+        }
+    }
+
+    fun finishCurrentSession(advanceToNext: Boolean) {
+        val session = activeSession ?: return
+        val ex = exercise ?: return
+        val now = System.currentTimeMillis()
+        val elapsed = when (session.status) {
+            SessionStatus.PAUSED -> session.elapsedSeconds
+            else -> ((now - session.startedAt) / 1000).coerceAtLeast(0)
+        }
+        val isCancelled = session.setsCompleted <= 0
+        val finalStatus = if (isCancelled) SessionStatus.CANCELLED else SessionStatus.COMPLETED
+        val avgHr = heartRateMonitor.averageBpm()
+        val completedSession = session.copy(
+            status = finalStatus,
+            currentWeight = currentWeight,
+            endedAt = now,
+            elapsedSeconds = elapsed,
+            restTimerSeconds = 0,
+            isResting = false,
+            avgHeartRate = avgHr,
+            updatedAt = now
+        )
+        RestTimerAlarmHelper.cancelRestEndAlarm(context)
+        scope.launch { heartRateMonitor.stop() }
+        sessionViewModel.update(completedSession)
+        if (!isCancelled && settings.autoUpdateExerciseWeight && currentWeight != ex.weight) {
+            exerciseViewModel.update(
+                ex.copy(
+                    weight = currentWeight,
+                    updatedAt = now
+                )
+            )
+        }
+        WorkoutService.stopService(context)
+        AutoSyncManager.scheduleSync(context)
+        if (advanceToNext && onAdvanceRoutine != null) {
+            onAdvanceRoutine()
+        } else {
+            onComplete()
         }
     }
 
@@ -211,6 +291,7 @@ fun ActiveExerciseScreen(
             val seconds = session.restTimerSeconds.coerceAtLeast(1)
             restEndsAtMillis = System.currentTimeMillis() + (seconds * 1000L)
             restRemainingSeconds = seconds
+            RestTimerAlarmHelper.scheduleRestEndAlarm(context, seconds)
         } else if (session?.isResting != true) {
             restEndsAtMillis = 0L
             restRemainingSeconds = 0
@@ -312,7 +393,11 @@ fun ActiveExerciseScreen(
         return
     }
 
+    // OLED Burn-in protection: subtle minute-based pixel shift in Ambient mode
     if (isAmbient) {
+        val shiftStep = ((elapsedSeconds / 60L) % 4L).toInt()
+        val shiftX = if (shiftStep == 1 || shiftStep == 2) 3 else -3
+        val shiftY = if (shiftStep >= 2) 2 else -2
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -321,21 +406,29 @@ fun ActiveExerciseScreen(
             contentAlignment = Alignment.Center
         ) {
             Column(
+                modifier = Modifier.offset(x = shiftX.dp, y = shiftY.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
                     text = exercise.name,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleMedium,
                     color = Color.LightGray,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                val ambientTimerFontSize = when {
+                    elapsedSeconds >= 3600 -> if (isLargeScreen) 32.sp else 26.sp
+                    else -> if (isLargeScreen) 44.sp else 38.sp
+                }
                 Text(
-                    text = formatTime(elapsedSeconds),
+                    text = formatDuration(elapsedSeconds),
                     style = MaterialTheme.typography.numeralExtraLarge,
-                    fontSize = 38.sp,
+                    fontSize = ambientTimerFontSize,
+                    lineHeight = (ambientTimerFontSize.value + 4f).sp,
+                    maxLines = 1,
+                    softWrap = false,
                     color = Color.White
                 )
                 Text(
@@ -346,10 +439,17 @@ fun ActiveExerciseScreen(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                currentBpm?.let { bpm ->
+                    Text(
+                        text = stringResource(R.string.heart_rate_bpm, bpm),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.LightGray
+                    )
+                }
                 if (activeSession?.isResting == true && restRemainingSeconds > 0) {
                     Text(
-                        text = "${stringResource(R.string.rest_timer)}: ${formatTime(restRemainingSeconds.toLong())}",
-                        style = MaterialTheme.typography.numeralSmall,
+                        text = "${stringResource(R.string.rest_timer)}: ${formatDuration(restRemainingSeconds.toLong())}",
+                        style = MaterialTheme.typography.numeralMedium,
                         color = Color.LightGray
                     )
                 }
@@ -361,10 +461,11 @@ fun ActiveExerciseScreen(
     val pagerState = rememberPagerState(initialPage = 0) { 2 }
 
     val persistWeight: (Double) -> Unit = { newWeight ->
-        currentWeight = newWeight
+        val safeWeight = newWeight.coerceAtLeast(0.0)
+        currentWeight = safeWeight
         activeSession?.let { session ->
             val updated = session.copy(
-                currentWeight = newWeight,
+                currentWeight = safeWeight,
                 updatedAt = System.currentTimeMillis()
             )
             sessionViewModel.update(updated)
@@ -395,8 +496,26 @@ fun ActiveExerciseScreen(
                                 modifier = Modifier.fillMaxSize(),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
+                                if (routineProgress != null) {
+                                    item {
+                                        Box(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = stringResource(
+                                                    R.string.routine_progress,
+                                                    routineProgress.first,
+                                                    routineProgress.second
+                                                ),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
+                                }
+
                                 item {
-                                    val cookieShape = MaterialShapes.Cookie9Sided.toShape()
                                     Column(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         modifier = Modifier.fillMaxWidth()
@@ -407,7 +526,7 @@ fun ActiveExerciseScreen(
                                                 .border(
                                                     width = 1.5.dp,
                                                     color = MaterialTheme.colorScheme.outline,
-                                                    shape = cookieShape
+                                                    shape = Cookie9Shape
                                                 ),
                                             contentAlignment = Alignment.Center
                                         ) {
@@ -416,7 +535,7 @@ fun ActiveExerciseScreen(
                                                     .size(36.dp)
                                                     .background(
                                                         color = MaterialTheme.colorScheme.secondaryContainer,
-                                                        shape = cookieShape
+                                                        shape = Cookie9Shape
                                                     ),
                                                 contentAlignment = Alignment.Center
                                             ) {
@@ -429,8 +548,7 @@ fun ActiveExerciseScreen(
                                         Spacer(modifier = Modifier.height(6.dp))
                                         Text(
                                             text = exercise.name,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
+                                            style = MaterialTheme.typography.displayLarge,
                                             color = MaterialTheme.colorScheme.onSurface,
                                             textAlign = TextAlign.Center,
                                             maxLines = 2,
@@ -439,38 +557,96 @@ fun ActiveExerciseScreen(
                                     }
                                 }
 
+                                if (lastPrHit?.isAnyPr == true) {
+                                    item {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(16.dp))
+                                                .background(MaterialTheme.colorScheme.primaryContainer)
+                                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.EmojiEvents,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                                tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.new_pr_short),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                            )
+                                        }
+                                    }
+                                }
+
                                 item {
+                                    val timerFontSize = when {
+                                        elapsedSeconds >= 3600 -> if (isLargeScreen) 32.sp else 26.sp
+                                        else -> if (isLargeScreen) 46.sp else 38.sp
+                                    }
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(22.dp))
+                                            .clip(RoundedCornerShape(24.dp))
                                             .background(MaterialTheme.colorScheme.surfaceContainer)
-                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                            .padding(horizontal = 8.dp, vertical = 12.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
                                         Text(
-                                            text = formatTime(elapsedSeconds),
+                                            text = formatDuration(elapsedSeconds),
                                             style = MaterialTheme.typography.numeralExtraLarge,
-                                            fontSize = 40.sp,
-                                            lineHeight = 44.sp,
+                                            fontSize = timerFontSize,
+                                            lineHeight = (timerFontSize.value + 4f).sp,
+                                            maxLines = 1,
+                                            softWrap = false,
                                             color = MaterialTheme.colorScheme.primary
                                         )
 
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Timer,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(15.dp),
-                                                tint = MaterialTheme.colorScheme.primary
-                                            )
-                                            Text(
-                                                text = stringResource(R.string.training_time),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Timer,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(14.dp),
+                                                    tint = MaterialTheme.colorScheme.primary
+                                                )
+                                                Text(
+                                                    text = stringResource(R.string.training_time),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontSize = 11.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+
+                                            currentBpm?.let { bpm ->
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Favorite,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(13.dp),
+                                                        tint = MaterialTheme.colorScheme.error
+                                                    )
+                                                    Text(
+                                                        text = stringResource(R.string.heart_rate_bpm, bpm),
+                                                        style = MaterialTheme.typography.numeralSmall,
+                                                        fontSize = 11.sp,
+                                                        color = MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -503,8 +679,10 @@ fun ActiveExerciseScreen(
                                                 )
                                             }
                                             Text(
-                                                text = formatTime(restRemainingSeconds.toLong()),
+                                                text = formatDuration(restRemainingSeconds.toLong()),
                                                 style = MaterialTheme.typography.numeralLarge,
+                                                fontSize = 28.sp,
+                                                lineHeight = 32.sp,
                                                 color = MaterialTheme.colorScheme.onTertiaryContainer
                                             )
                                             Row(
@@ -528,7 +706,7 @@ fun ActiveExerciseScreen(
                                                 ) {
                                                     Text(
                                                         text = stringResource(R.string.rest_add_15s),
-                                                        style = MaterialTheme.typography.numeralExtraSmall,
+                                                        style = MaterialTheme.typography.numeralMedium,
                                                         maxLines = 1
                                                     )
                                                 }
@@ -555,7 +733,7 @@ fun ActiveExerciseScreen(
                                                     Spacer(modifier = Modifier.size(3.dp))
                                                     Text(
                                                         text = stringResource(R.string.rest_skip),
-                                                        style = MaterialTheme.typography.labelSmall,
+                                                        style = MaterialTheme.typography.displaySmall,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
@@ -580,7 +758,8 @@ fun ActiveExerciseScreen(
                                             Spacer(modifier = Modifier.size(6.dp))
                                             Text(
                                                 text = stringResource(R.string.rest_start, settings.defaultRestSeconds),
-                                                style = MaterialTheme.typography.labelMedium,
+                                                style = MaterialTheme.typography.displaySmall,
+                                                fontSize = 13.sp,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -595,9 +774,9 @@ fun ActiveExerciseScreen(
                                     ) {
                                         Text(
                                             text = "${activeSession?.setsCompleted ?: 0}",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontSize = 18.sp,
-                                            fontWeight = FontWeight.Bold,
+                                            style = MaterialTheme.typography.numeralLarge,
+                                            fontSize = 24.sp,
+                                            lineHeight = 28.sp,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
                                         Text(
@@ -619,6 +798,37 @@ fun ActiveExerciseScreen(
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 textAlign = TextAlign.Center,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (nextRoutineExerciseName != null && onAdvanceRoutine != null) {
+                                    item {
+                                        Button(
+                                            onClick = {
+                                                if (settings.useHapticFeedback) {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                                }
+                                                finishCurrentSession(advanceToNext = true)
+                                            },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            colors = ButtonDefaults.filledTonalButtonColors(
+                                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                            )
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.size(6.dp))
+                                            Text(
+                                                text = stringResource(R.string.next_exercise, nextRoutineExerciseName),
+                                                style = MaterialTheme.typography.labelMedium,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -721,6 +931,13 @@ fun ActiveExerciseScreen(
                     }
 
                     1 -> {
+                        val smallestStep = remember(settings.weightSteps) {
+                            settings.weightSteps.minOrNull()?.takeIf { it > 0.0 } ?: 2.5
+                        }
+                        var rotaryWeightAccum by remember { mutableFloatStateOf(0f) }
+                        var weightRotaryActive by remember { mutableStateOf(false) }
+                        val weightFocusRequester = remember { FocusRequester() }
+
                         ScreenScaffold(
                             scrollState = page1ListState,
                             edgeButton = {
@@ -729,6 +946,7 @@ fun ActiveExerciseScreen(
                                         if (settings.useHapticFeedback) {
                                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                         }
+                                        editingSetIndex = null
                                         showRepsDialog = true
                                     },
                                     buttonSize = EdgeButtonSize.Large,
@@ -769,19 +987,68 @@ fun ActiveExerciseScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(20.dp))
-                                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                                            .background(
+                                                if (weightRotaryActive) {
+                                                    MaterialTheme.colorScheme.primaryContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.surfaceContainer
+                                                }
+                                            )
+                                            .clickable {
+                                                weightRotaryActive = !weightRotaryActive
+                                                if (weightRotaryActive) {
+                                                    runCatching { weightFocusRequester.requestFocus() }
+                                                }
+                                            }
+                                            .onRotaryScrollEvent { event ->
+                                                if (!weightRotaryActive) return@onRotaryScrollEvent false
+                                                rotaryWeightAccum += event.verticalScrollPixels
+                                                val threshold = 48f
+                                                var changed = false
+                                                while (rotaryWeightAccum >= threshold) {
+                                                    rotaryWeightAccum -= threshold
+                                                    persistWeight(currentWeight + smallestStep)
+                                                    changed = true
+                                                }
+                                                while (rotaryWeightAccum <= -threshold) {
+                                                    rotaryWeightAccum += threshold
+                                                    persistWeight((currentWeight - smallestStep).coerceAtLeast(0.0))
+                                                    changed = true
+                                                }
+                                                if (changed && settings.useHapticFeedback) {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                }
+                                                true
+                                            }
+                                            .focusRequester(weightFocusRequester)
+                                            .focusable()
                                             .padding(horizontal = 12.dp, vertical = 10.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
                                         Text(
                                             text = formatWeight(currentWeight, exercise.weightUnit),
                                             style = MaterialTheme.typography.numeralLarge,
-                                            color = MaterialTheme.colorScheme.onSurface
+                                            fontSize = 26.sp,
+                                            lineHeight = 30.sp,
+                                            color = if (weightRotaryActive) {
+                                                MaterialTheme.colorScheme.onPrimaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            }
                                         )
                                         Text(
-                                            text = stringResource(R.string.weight),
+                                            text = if (weightRotaryActive) {
+                                                stringResource(R.string.rotary_hint)
+                                            } else {
+                                                stringResource(R.string.weight)
+                                            },
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            fontSize = 11.sp,
+                                            color = if (weightRotaryActive) {
+                                                MaterialTheme.colorScheme.onPrimaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
                                         )
                                     }
                                 }
@@ -826,6 +1093,7 @@ fun ActiveExerciseScreen(
                                                 Text(
                                                     text = formatWeightValue(step),
                                                     style = MaterialTheme.typography.numeralMedium,
+                                                    fontSize = 16.sp,
                                                     modifier = Modifier
                                                         .weight(1f)
                                                         .widthIn(min = 36.dp),
@@ -869,23 +1137,33 @@ fun ActiveExerciseScreen(
                                         ) {
                                             Text(
                                                 text = stringResource(R.string.current_sets),
-                                                style = MaterialTheme.typography.labelMedium,
+                                                style = MaterialTheme.typography.displaySmall,
                                                 color = MaterialTheme.colorScheme.primary
                                             )
-                                            currentSets.asReversed().forEach { set ->
+                                            currentSets.withIndex().reversed().forEach { (index, set) ->
+                                                val typePrefix = if (set.setType != SetType.WORKING) {
+                                                    " (${getSetTypeStringResource(set.setType).take(1)})"
+                                                } else ""
                                                 Row(
-                                                    modifier = Modifier.fillMaxWidth(),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .clickable {
+                                                            editingSetIndex = index
+                                                            showRepsDialog = true
+                                                        }
+                                                        .padding(vertical = 4.dp, horizontal = 4.dp),
                                                     horizontalArrangement = Arrangement.SpaceBetween,
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
                                                     Text(
-                                                        text = "${stringResource(R.string.set)} ${set.setNumber}",
-                                                        style = MaterialTheme.typography.bodySmall,
+                                                        text = "${stringResource(R.string.set)} ${set.setNumber}$typePrefix",
+                                                        style = MaterialTheme.typography.labelSmall,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                                     )
                                                     Text(
                                                         text = "${formatWeight(set.weight, exercise.weightUnit)} × ${set.reps}",
-                                                        style = MaterialTheme.typography.numeralExtraSmall,
+                                                        style = MaterialTheme.typography.numeralSmall,
                                                         color = MaterialTheme.colorScheme.onSurface
                                                     )
                                                 }
@@ -900,7 +1178,7 @@ fun ActiveExerciseScreen(
                                                     val updatedSets = currentSets.dropLast(1)
                                                     val updatedSession = session.copy(
                                                         setsCompleted = updatedSets.size,
-                                                        setsHistory = Json.encodeToString(updatedSets),
+                                                        setsHistory = WorkoutSetJson.encode(updatedSets),
                                                         updatedAt = System.currentTimeMillis()
                                                     )
                                                     sessionViewModel.update(updatedSession)
@@ -922,7 +1200,7 @@ fun ActiveExerciseScreen(
                                                 Spacer(modifier = Modifier.size(6.dp))
                                                 Text(
                                                     text = stringResource(R.string.undo_last_set),
-                                                    style = MaterialTheme.typography.labelSmall,
+                                                    style = MaterialTheme.typography.displaySmall,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
@@ -939,35 +1217,75 @@ fun ActiveExerciseScreen(
     }
 
     if (showRepsDialog) {
+        val editIndex = editingSetIndex
+        val editingSet = editIndex?.let { currentSets.getOrNull(it) }
         RepsInputDialog(
-            initialReps = currentSets.lastOrNull()?.reps ?: 10,
-            onDismiss = { showRepsDialog = false },
-            onConfirm = { reps ->
+            initialReps = editingSet?.reps ?: currentSets.lastOrNull()?.reps ?: 10,
+            initialSetType = editingSet?.setType ?: SetType.WORKING,
+            title = if (editingSet != null) stringResource(R.string.edit_set) else null,
+            onDismiss = {
+                showRepsDialog = false
+                editingSetIndex = null
+            },
+            onConfirm = { reps, setType ->
                 val session = activeSession ?: return@RepsInputDialog
                 val now = System.currentTimeMillis()
-                val newSet = WorkoutSet(
-                    setNumber = currentSets.size + 1,
-                    weight = currentWeight,
-                    reps = reps
-                )
-                val updatedSets = currentSets + newSet
-                val shouldRest = settings.autoStartRestTimer
-                val restSecs = if (shouldRest) settings.defaultRestSeconds.coerceAtLeast(5) else 0
-                if (shouldRest) {
-                    restEndsAtMillis = now + (restSecs * 1000L)
-                    restRemainingSeconds = restSecs
+                if (editIndex != null && editingSet != null) {
+                    val updatedSets = currentSets.toMutableList().apply {
+                        set(
+                            editIndex,
+                            editingSet.copy(
+                                reps = reps,
+                                setType = setType,
+                                weight = currentWeight
+                            )
+                        )
+                    }
+                    val updatedSession = session.copy(
+                        setsCompleted = updatedSets.size,
+                        setsHistory = WorkoutSetJson.encode(updatedSets),
+                        currentWeight = currentWeight,
+                        updatedAt = now
+                    )
+                    sessionViewModel.update(updatedSession)
+                    WorkoutService.updateSession(context, updatedSession)
+                } else {
+                    val newSet = WorkoutSet(
+                        setNumber = currentSets.size + 1,
+                        weight = currentWeight,
+                        reps = reps,
+                        setType = setType
+                    )
+                    val prHit = WorkoutStats.detectNewPersonalRecord(
+                        newSet = newSet,
+                        previousCompletedSessions = previousCompletedSessions,
+                        currentSessionPreviousSets = currentSets
+                    )
+                    if (prHit?.isAnyPr == true) {
+                        lastPrHit = prHit
+                    }
+
+                    val updatedSets = currentSets + newSet
+                    val shouldRest = settings.autoStartRestTimer
+                    val restSecs = if (shouldRest) settings.defaultRestSeconds.coerceAtLeast(5) else 0
+                    if (shouldRest) {
+                        restEndsAtMillis = now + (restSecs * 1000L)
+                        restRemainingSeconds = restSecs
+                        RestTimerAlarmHelper.scheduleRestEndAlarm(context, restSecs)
+                    }
+                    val updatedSession = session.copy(
+                        setsCompleted = updatedSets.size,
+                        setsHistory = WorkoutSetJson.encode(updatedSets),
+                        currentWeight = currentWeight,
+                        isResting = shouldRest,
+                        restTimerSeconds = restSecs,
+                        updatedAt = now
+                    )
+                    sessionViewModel.update(updatedSession)
+                    WorkoutService.updateSession(context, updatedSession)
                 }
-                val updatedSession = session.copy(
-                    setsCompleted = updatedSets.size,
-                    setsHistory = Json.encodeToString(updatedSets),
-                    currentWeight = currentWeight,
-                    isResting = shouldRest,
-                    restTimerSeconds = restSecs,
-                    updatedAt = now
-                )
-                sessionViewModel.update(updatedSession)
-                WorkoutService.updateSession(context, updatedSession)
                 showRepsDialog = false
+                editingSetIndex = null
             },
             useHapticFeedback = settings.useHapticFeedback
         )
@@ -977,37 +1295,7 @@ fun ActiveExerciseScreen(
         StopActiveExercise(
             onDismiss = { showStopDialog = false },
             onConfirm = {
-                val session = activeSession
-
-                if (session != null) {
-                    val now = System.currentTimeMillis()
-                    val elapsed = when (session.status) {
-                        SessionStatus.PAUSED -> session.elapsedSeconds
-                        else -> ((now - session.startedAt) / 1000).coerceAtLeast(0)
-                    }
-                    val isCancelled = session.setsCompleted <= 0
-                    val finalStatus = if (isCancelled) SessionStatus.CANCELLED else SessionStatus.COMPLETED
-                    val completedSession = session.copy(
-                        status = finalStatus,
-                        currentWeight = currentWeight,
-                        endedAt = now,
-                        elapsedSeconds = elapsed,
-                        restTimerSeconds = 0,
-                        isResting = false,
-                        updatedAt = now
-                    )
-                    sessionViewModel.update(completedSession)
-                    if (!isCancelled && currentWeight != exercise.weight) {
-                        exerciseViewModel.update(
-                            exercise.copy(
-                                weight = currentWeight,
-                                updatedAt = now
-                            )
-                        )
-                    }
-                    WorkoutService.stopService(context)
-                    onComplete()
-                }
+                finishCurrentSession(advanceToNext = false)
                 showStopDialog = false
             },
             setsCompleted = activeSession?.setsCompleted ?: 0,
@@ -1022,16 +1310,5 @@ private fun vibrateRestComplete(context: Context) {
         manager?.defaultVibrator?.vibrate(
             VibrationEffect.createWaveform(longArrayOf(0L, 180L, 90L, 220L), -1)
         )
-    }
-}
-
-private fun formatTime(seconds: Long): String {
-    val hours = seconds / 3600
-    val minutes = (seconds % 3600) / 60
-    val secs = seconds % 60
-    return if (hours > 0) {
-        "%d:%02d:%02d".format(hours, minutes, secs)
-    } else {
-        "%d:%02d".format(minutes, secs)
     }
 }

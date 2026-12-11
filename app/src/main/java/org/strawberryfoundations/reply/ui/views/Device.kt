@@ -77,6 +77,8 @@ import org.strawberryfoundations.reply.core.wrapper.showBriefSnackbar
 import org.strawberryfoundations.reply.room.AppDatabase
 import org.strawberryfoundations.reply.room.viewmodels.ExerciseViewModel
 import org.strawberryfoundations.reply.room.viewmodels.WorkoutSessionViewModel
+import org.strawberryfoundations.reply.sync.AutoSyncManager
+import org.strawberryfoundations.reply.sync.AutoSyncState
 import org.strawberryfoundations.reply.sync.DataSyncRequestor
 import org.strawberryfoundations.reply.sync.DataSyncSender
 import org.strawberryfoundations.reply.sync.PingPongSnackbarEvents
@@ -98,6 +100,7 @@ fun DeviceView(
 
     val workoutCount = viewModel.trainings.collectAsState().value.size
     val sessionCount = sessionViewModel.allSessions.collectAsState().value.size
+    val autoSyncState = AutoSyncManager.state.collectAsState().value
 
     val scope = rememberCoroutineScope()
     val isSending = remember { mutableStateOf(false) }
@@ -336,6 +339,34 @@ fun DeviceView(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
+
+                            Row(
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = stringResource(id = R.string.auto_sync_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                val statusLabel = when {
+                                    !settings.autoSyncEnabled -> "Off"
+                                    autoSyncState == AutoSyncState.SYNCING -> stringResource(R.string.syncing)
+                                    autoSyncState == AutoSyncState.SYNCED -> "OK"
+                                    autoSyncState == AutoSyncState.FAILED -> "Retry"
+                                    else -> "On"
+                                }
+                                Text(
+                                    text = statusLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = when {
+                                        !settings.autoSyncEnabled -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        autoSyncState == AutoSyncState.FAILED -> MaterialTheme.colorScheme.error
+                                        else -> MaterialTheme.colorScheme.primary
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -379,12 +410,19 @@ fun DeviceView(
                                         isSending.value = true
                                         try {
                                             val db = AppDatabase.getInstance(context)
-                                            val trainings = withContext(Dispatchers.IO) { db.trainingDao().getAllIncludingArchivedOnce() }
-                                            val sessions = withContext(Dispatchers.IO) { db.workoutSessionDao().getAllOnce() }
+                                            val trainings = withContext(Dispatchers.IO) { db.trainingDao().getAllIncludingDeletedOnce() }
+                                            val sessions = withContext(Dispatchers.IO) { db.workoutSessionDao().getAllIncludingDeletedOnce() }
+                                            val plans = withContext(Dispatchers.IO) { db.workoutPlanDao().getAllIncludingDeletedOnce() }
 
-                                            if (trainings.isNotEmpty() || sessions.isNotEmpty()) {
+                                            if (trainings.isNotEmpty() || sessions.isNotEmpty() || plans.isNotEmpty()) {
                                                 val isWatch = context.packageManager.hasSystemFeature(PackageManager.FEATURE_WATCH)
-                                                DataSyncSender.sendDbSnapshot(context, trainings, sessions, isFromWearable = isWatch)
+                                                DataSyncSender.sendDbSnapshot(
+                                                    context = context,
+                                                    exercises = trainings,
+                                                    workoutSessions = sessions,
+                                                    workoutPlans = plans,
+                                                    isFromWearable = isWatch
+                                                )
                                                 snackbarHostState.showSnackbar(context.getString(R.string.db_snapshot_queued))
                                             } else {
                                                 snackbarHostState.showSnackbar(context.getString(R.string.no_trainings_to_send))

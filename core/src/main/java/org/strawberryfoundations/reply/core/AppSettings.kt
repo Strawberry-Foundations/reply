@@ -18,7 +18,10 @@ data class AppSettings(
     val weightSteps: List<Double> = listOf(2.5, 5.0, 10.0, 15.0),
     val lastSync: Long = 0,
     val defaultRestSeconds: Int = 90,
-    val autoStartRestTimer: Boolean = true
+    val autoStartRestTimer: Boolean = true,
+    val autoSyncEnabled: Boolean = true,
+    val autoUpdateExerciseWeight: Boolean = true,
+    val weeklyGoalSessions: Int = 3
 )
 
 object SettingsKeys {
@@ -28,6 +31,9 @@ object SettingsKeys {
     val LAST_SYNC = longPreferencesKey("last_sync")
     val DEFAULT_REST_SECONDS = intPreferencesKey("default_rest_seconds")
     val AUTO_START_REST_TIMER = booleanPreferencesKey("auto_start_rest_timer")
+    val AUTO_SYNC_ENABLED = booleanPreferencesKey("auto_sync_enabled")
+    val AUTO_UPDATE_EXERCISE_WEIGHT = booleanPreferencesKey("auto_update_exercise_weight")
+    val WEEKLY_GOAL_SESSIONS = intPreferencesKey("weekly_goal_sessions")
 }
 
 val Context.dataStore by preferencesDataStore(name = "settings")
@@ -43,7 +49,10 @@ class SettingsDataStore(private val context: Context) {
                 ?: listOf(2.5, 5.0, 10.0, 15.0),
             lastSync = prefs[SettingsKeys.LAST_SYNC] ?: 0,
             defaultRestSeconds = prefs[SettingsKeys.DEFAULT_REST_SECONDS] ?: 90,
-            autoStartRestTimer = prefs[SettingsKeys.AUTO_START_REST_TIMER] ?: true
+            autoStartRestTimer = prefs[SettingsKeys.AUTO_START_REST_TIMER] ?: true,
+            autoSyncEnabled = prefs[SettingsKeys.AUTO_SYNC_ENABLED] ?: true,
+            autoUpdateExerciseWeight = prefs[SettingsKeys.AUTO_UPDATE_EXERCISE_WEIGHT] ?: true,
+            weeklyGoalSessions = (prefs[SettingsKeys.WEEKLY_GOAL_SESSIONS] ?: 3).coerceIn(1, 14)
         )
     }
 
@@ -58,7 +67,10 @@ class SettingsDataStore(private val context: Context) {
                     ?: listOf(2.5, 5.0, 10.0, 15.0),
                 lastSync = prefs[SettingsKeys.LAST_SYNC] ?: 0,
                 defaultRestSeconds = prefs[SettingsKeys.DEFAULT_REST_SECONDS] ?: 90,
-                autoStartRestTimer = prefs[SettingsKeys.AUTO_START_REST_TIMER] ?: true
+                autoStartRestTimer = prefs[SettingsKeys.AUTO_START_REST_TIMER] ?: true,
+                autoSyncEnabled = prefs[SettingsKeys.AUTO_SYNC_ENABLED] ?: true,
+                autoUpdateExerciseWeight = prefs[SettingsKeys.AUTO_UPDATE_EXERCISE_WEIGHT] ?: true,
+                weeklyGoalSessions = (prefs[SettingsKeys.WEEKLY_GOAL_SESSIONS] ?: 3).coerceIn(1, 14)
             )
             val new = update(current)
             prefs[SettingsKeys.DYNAMIC_COLOR] = new.useDynamicColors
@@ -67,6 +79,9 @@ class SettingsDataStore(private val context: Context) {
             prefs[SettingsKeys.LAST_SYNC] = new.lastSync
             prefs[SettingsKeys.DEFAULT_REST_SECONDS] = new.defaultRestSeconds
             prefs[SettingsKeys.AUTO_START_REST_TIMER] = new.autoStartRestTimer
+            prefs[SettingsKeys.AUTO_SYNC_ENABLED] = new.autoSyncEnabled
+            prefs[SettingsKeys.AUTO_UPDATE_EXERCISE_WEIGHT] = new.autoUpdateExerciseWeight
+            prefs[SettingsKeys.WEEKLY_GOAL_SESSIONS] = new.weeklyGoalSessions.coerceIn(1, 14)
         }
     }
 }

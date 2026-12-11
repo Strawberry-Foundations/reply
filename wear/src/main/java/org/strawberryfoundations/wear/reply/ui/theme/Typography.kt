@@ -103,17 +103,17 @@ val Typography = Typography(
     ),
 
     numeralExtraLarge = TextStyle(
-        fontFamily = googleSansFlex.numeralFontFamily,
-        fontSize = 38.sp,
-        lineHeight = 42.sp,
+        fontFamily = googleSansFlex.numeralDisplayFontFamily,
+        fontSize = 40.sp,
+        lineHeight = 44.sp,
         letterSpacing = 0.sp,
         fontFeatureSettings = "tnum",
     ),
 
     numeralLarge = TextStyle(
-        fontFamily = googleSansFlex.numeralFontFamily,
-        fontSize = 20.sp,
-        lineHeight = 24.sp,
+        fontFamily = googleSansFlex.numeralDisplayFontFamily,
+        fontSize = 22.sp,
+        lineHeight = 26.sp,
         letterSpacing = 0.sp,
         fontFeatureSettings = "tnum",
     ),

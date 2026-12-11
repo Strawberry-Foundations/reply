@@ -1,5 +1,6 @@
 package org.strawberryfoundations.wear.reply.ui.composable
 
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,14 +18,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.rotary.onRotaryScrollEvent
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -49,21 +55,32 @@ import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
 import org.strawberryfoundations.material.symbols.MaterialSymbols
 import org.strawberryfoundations.material.symbols.default.Check
+import org.strawberryfoundations.reply.room.entities.SetType
+import org.strawberryfoundations.reply.room.entities.getSetTypeStringResource
 import org.strawberryfoundations.wear.reply.R
 import org.strawberryfoundations.wear.reply.ui.theme.AppColors
 
 @Composable
 fun RepsInputDialog(
     initialReps: Int = 10,
+    initialSetType: SetType = SetType.WORKING,
+    title: String? = null,
     onDismiss: () -> Unit,
-    onConfirm: (Int) -> Unit,
+    onConfirm: (Int, SetType) -> Unit,
     useHapticFeedback: Boolean = true
 ) {
-    var reps by remember { mutableIntStateOf(initialReps.coerceAtLeast(1)) }
+    var reps by remember(initialReps) { mutableIntStateOf(initialReps.coerceAtLeast(1)) }
+    var setType by remember(initialSetType) { mutableStateOf(initialSetType) }
     var isVisible by remember { mutableStateOf(true) }
+    var rotaryAccumulator by remember { mutableFloatStateOf(0f) }
+    val focusRequester = remember { FocusRequester() }
     val haptic = LocalHapticFeedback.current
     val listState = rememberTransformingLazyColumnState()
     val transformationSpec = rememberTransformationSpec()
+
+    LaunchedEffect(Unit) {
+        runCatching { focusRequester.requestFocus() }
+    }
 
     Dialog(
         visible = isVisible,
@@ -74,6 +91,30 @@ fun RepsInputDialog(
     ) {
         ScreenScaffold(
             scrollState = listState,
+            modifier = Modifier
+                .onRotaryScrollEvent { event ->
+                    rotaryAccumulator += event.verticalScrollPixels
+                    val threshold = 48f
+                    var changed = false
+                    while (rotaryAccumulator >= threshold) {
+                        rotaryAccumulator -= threshold
+                        reps = (reps + 1).coerceAtMost(999)
+                        changed = true
+                    }
+                    while (rotaryAccumulator <= -threshold) {
+                        rotaryAccumulator += threshold
+                        if (reps > 1) {
+                            reps -= 1
+                            changed = true
+                        }
+                    }
+                    if (changed && useHapticFeedback) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                    true
+                }
+                .focusRequester(focusRequester)
+                .focusable(),
             edgeButton = {
                 EdgeButton(
                     onClick = {
@@ -81,7 +122,7 @@ fun RepsInputDialog(
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                         }
                         isVisible = false
-                        onConfirm(reps)
+                        onConfirm(reps, setType)
                     },
                     buttonSize = EdgeButtonSize.Medium,
                     modifier = Modifier.scrollable(
@@ -114,8 +155,8 @@ fun RepsInputDialog(
                         transformation = SurfaceTransformation(transformationSpec)
                     ) {
                         Text(
-                            text = stringResource(R.string.enter_reps),
-                            style = MaterialTheme.typography.titleMedium,
+                            text = title ?: stringResource(R.string.enter_reps),
+                            style = MaterialTheme.typography.displayLarge,
                             color = MaterialTheme.colorScheme.onSurface,
                             textAlign = TextAlign.Center,
                             maxLines = 2,
@@ -182,6 +223,41 @@ fun RepsInputDialog(
                                 modifier = Modifier.size(22.dp)
                             )
                         }
+                    }
+                }
+
+                // Rotary hint
+                item {
+                    Text(
+                        text = stringResource(R.string.rotary_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                }
+
+                // Set type cycle chip
+                item {
+                    FilledTonalButton(
+                        onClick = {
+                            if (useHapticFeedback) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            val types = SetType.entries
+                            setType = types[(types.indexOf(setType) + 1) % types.size]
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp)
+                    ) {
+                        Text(
+                            text = "${stringResource(R.string.set_type)}: ${getSetTypeStringResource(setType)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
 

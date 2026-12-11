@@ -33,9 +33,9 @@ import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
+import org.strawberryfoundations.reply.core.ChangelogEntry
 import org.strawberryfoundations.wear.reply.R
 import org.strawberryfoundations.wear.reply.core.Changelog
-import org.strawberryfoundations.wear.reply.core.ChangelogEntry
 
 @Composable
 private fun getTagColor(tag: String?): Color {

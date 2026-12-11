@@ -1,10 +1,6 @@
 package org.strawberryfoundations.wear.reply.core
 
-data class ChangelogEntry(
-    val version: String,
-    val date: String,
-    val changes: List<String>
-)
+import org.strawberryfoundations.reply.core.ChangelogEntry
 
 /// This project uses 'semver' to manage its versioning. (MAJOR.MINOR.PATCH)
 /// MAJOR version when you make incompatible API changes,
@@ -14,6 +10,18 @@ data class ChangelogEntry(
 
 object Changelog {
     val entries = listOf(
+        ChangelogEntry(
+            version = "3.0.0",
+            date = "Dec 10, 2026",
+            changes = listOf(
+                "[NEW] Added workout archiving and restoring",
+                "[NEW] Added configurable auto rest timer and default rest duration in settings",
+                "[UX] Improved smartphone sync with conflict-free merging and reliable large snapshot transfer",
+                "[UI] Improved Workout, Active Exercise, and Settings screens",
+                "[PRJ] Unified Wear OS and mobile apps into one codebase with shared :core module",
+                "[PRJ] Updated to Android 17 (SDK 37.2), AGP 9.5.3, Kotlin 2.5.0, and latest dependencies"
+            )
+        ),
         ChangelogEntry(
             version = "2.2.0",
             date = "Jun 8, 2026",

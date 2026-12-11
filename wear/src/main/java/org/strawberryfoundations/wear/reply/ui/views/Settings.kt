@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ColorLens
@@ -439,6 +441,44 @@ fun SettingsView(
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                         }
                         onSettingsChange { copy(autoStartRestTimer = checked) }
+                    },
+                    modifier = Modifier
+                        .transformedHeight(this, transformationSpec)
+                        .minimumVerticalContentPadding(ButtonDefaults.minimumVerticalListContentPadding),
+                    transformation = SurfaceTransformation(transformationSpec)
+                )
+            }
+
+            item {
+                SettingsSwitchButton(
+                    title = stringResource(R.string.auto_update_weight_title),
+                    description = stringResource(R.string.auto_update_weight_description),
+                    icon = Icons.AutoMirrored.Rounded.TrendingUp,
+                    checked = settings.autoUpdateExerciseWeight,
+                    onCheckedChange = { checked ->
+                        if (settings.useHapticFeedback) {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                        }
+                        onSettingsChange { copy(autoUpdateExerciseWeight = checked) }
+                    },
+                    modifier = Modifier
+                        .transformedHeight(this, transformationSpec)
+                        .minimumVerticalContentPadding(ButtonDefaults.minimumVerticalListContentPadding),
+                    transformation = SurfaceTransformation(transformationSpec)
+                )
+            }
+
+            item {
+                SettingsSwitchButton(
+                    title = stringResource(R.string.auto_sync_title),
+                    description = stringResource(R.string.auto_sync_description),
+                    icon = Icons.Rounded.AutoAwesome,
+                    checked = settings.autoSyncEnabled,
+                    onCheckedChange = { checked ->
+                        if (settings.useHapticFeedback) {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                        }
+                        onSettingsChange { copy(autoSyncEnabled = checked) }
                     },
                     modifier = Modifier
                         .transformedHeight(this, transformationSpec)

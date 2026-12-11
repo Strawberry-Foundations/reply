@@ -18,6 +18,7 @@ import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Inventory2
@@ -43,20 +44,21 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.serialization.json.Json
 import org.strawberryfoundations.material.symbols.MaterialSymbols
 import org.strawberryfoundations.material.symbols.filled.Weight
 import org.strawberryfoundations.reply.R
+import org.strawberryfoundations.reply.core.util.formatDurationCompact
 import org.strawberryfoundations.reply.room.entities.Exercise
 import org.strawberryfoundations.reply.room.entities.SessionStatus
+import org.strawberryfoundations.reply.room.entities.SetType
 import org.strawberryfoundations.reply.room.entities.WorkoutSession
-import org.strawberryfoundations.reply.room.entities.WorkoutSet
+import org.strawberryfoundations.reply.room.entities.WorkoutSetJson
 import org.strawberryfoundations.reply.room.entities.formatWeightValue
+import org.strawberryfoundations.reply.room.entities.getSetTypeStringResource
 import org.strawberryfoundations.reply.room.viewmodels.WorkoutSessionViewModel
 import org.strawberryfoundations.reply.ui.composable.DeleteSessionDialog
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 import kotlin.math.roundToLong
 
 @Composable
@@ -163,11 +165,7 @@ fun SessionHistoryCard(
     val startDate = remember(session.startedAt) { Date(session.startedAt) }
 
     val sets = remember(session.setsHistory) {
-        try {
-            Json.decodeFromString<List<WorkoutSet>>(session.setsHistory)
-        } catch (_: Exception) {
-            emptyList()
-        }
+        WorkoutSetJson.decode(session.setsHistory)
     }
 
     val totalVolume = remember(sets) {
@@ -228,6 +226,30 @@ fun SessionHistoryCard(
                         color = statusColor,
                         fontWeight = FontWeight.Bold
                     )
+                    session.avgHeartRate?.let { hr ->
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Favorite,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.avg_heart_rate_short, hr),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                            }
+                        }
+                    }
                 }
 
                 IconButton(onClick = { onDelete(session) }) {
@@ -245,6 +267,15 @@ fun SessionHistoryCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+
+            if (session.notes.isNotBlank()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = session.notes,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -276,7 +307,7 @@ fun SessionHistoryCard(
                 SessionStatChip(
                     icon = Icons.Rounded.Timer,
                     label = stringResource(R.string.time),
-                    value = formatDuration(session.elapsedSeconds, locale),
+                    value = formatDurationCompact(session.elapsedSeconds),
                     modifier = Modifier.weight(1f)
                 )
 
@@ -316,13 +347,32 @@ fun SessionHistoryCard(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "${stringResource(R.string.set)} ${set.setNumber}",
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Medium
-                            )
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${stringResource(R.string.set)} ${set.setNumber}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                if (set.setType != SetType.WORKING) {
+                                    Text(
+                                        text = "• ${getSetTypeStringResource(set.setType)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.tertiary
+                                    )
+                                }
+                                set.rpe?.let { rpeVal ->
+                                    Text(
+                                        text = "RPE $rpeVal",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.secondary
+                                    )
+                                }
+                            }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
@@ -390,17 +440,5 @@ fun SessionStatChip(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-    }
-}
-
-fun formatDuration(seconds: Long, locale: Locale = Locale.getDefault()): String {
-    val hours = seconds / 3600
-    val minutes = (seconds % 3600) / 60
-    val secs = seconds % 60
-
-    return when {
-        hours > 0 -> String.format(locale, "%d:%02d:%02d", hours, minutes, secs)
-        minutes > 0 -> String.format(locale, "%d:%02d", minutes, secs)
-        else -> String.format(locale, "0:%02d", secs)
     }
 }

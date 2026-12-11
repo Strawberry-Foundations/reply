@@ -69,14 +69,16 @@ class DataSyncReceiver : WearableListenerService() {
                 scope.launch {
                     try {
                         val db = AppDatabase.getInstance(applicationContext)
-                        val trainings = db.trainingDao().getAllIncludingArchivedOnce()
-                        val sessions = db.workoutSessionDao().getAllOnce()
+                        val trainings = db.trainingDao().getAllIncludingDeletedOnce()
+                        val sessions = db.workoutSessionDao().getAllIncludingDeletedOnce()
+                        val plans = db.workoutPlanDao().getAllIncludingDeletedOnce()
 
                         val isWatch = packageManager.hasSystemFeature(PackageManager.FEATURE_WATCH)
                         DataSyncSender.sendDbSnapshot(
                             context = applicationContext,
                             exercises = trainings,
                             workoutSessions = sessions,
+                            workoutPlans = plans,
                             isFromWearable = isWatch
                         )
                     } catch (e: Exception) {

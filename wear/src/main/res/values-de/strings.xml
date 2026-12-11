@@ -143,4 +143,25 @@
 
     <!-- Tile -->
     <string name="tile_start">Starten</string>
+    <string name="tile_this_week">%1$d/%2$d diese Woche</string>
+    <string name="tile_quick_start">Schnellstart</string>
+
+    <!-- v3.1 Optimizations & New Features -->
+    <string name="routines">Routinen</string>
+    <string name="routine_exercises_count">%1$d Übungen</string>
+    <string name="routine_progress">Routine · %1$d/%2$d</string>
+    <string name="next_exercise">Weiter: %1$s</string>
+    <string name="finish_routine">Abschließen</string>
+    <string name="edit_set">Satz bearbeiten</string>
+    <string name="set_type">Satztyp</string>
+    <string name="new_pr_short">Neuer PR!</string>
+    <string name="heart_rate_bpm">%1$d bpm</string>
+    <string name="auto_sync_title">Auto-Sync</string>
+    <string name="auto_sync_description">Nach Trainings syncen</string>
+    <string name="auto_update_weight_title">Gewicht übernehmen</string>
+    <string name="auto_update_weight_description">Neues Gewicht speichern</string>
+    <string name="auto_sync_status_syncing">Synchronisiere…</string>
+    <string name="auto_sync_status_synced">Synchronisiert</string>
+    <string name="rotary_hint">Krone drehen zum Anpassen</string>
+    <string name="estimated_1rm">1RM</string>
 </resources>

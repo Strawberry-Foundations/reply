@@ -16,7 +16,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Remove
@@ -25,6 +28,7 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,24 +46,57 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import org.strawberryfoundations.reply.R
+import org.strawberryfoundations.reply.room.entities.ExerciseType
+import org.strawberryfoundations.reply.room.entities.SetType
+import org.strawberryfoundations.reply.room.entities.getSetTypeStringResource
 import org.strawberryfoundations.reply.ui.theme.customFont
+
+data class SetInputResult(
+    val weight: Double,
+    val reps: Int,
+    val setType: SetType = SetType.WORKING,
+    val rpe: Int? = null,
+    val durationSeconds: Int? = null,
+    val distanceMeters: Double? = null
+)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RepsInputDialog(
     onDismiss: () -> Unit,
-    onConfirm: (Int) -> Unit,
+    onConfirm: (SetInputResult) -> Unit,
     initialReps: Int = 10,
+    initialWeight: Double = 0.0,
+    initialSetType: SetType = SetType.WORKING,
+    initialRpe: Int? = null,
+    initialDurationSeconds: Int? = null,
+    initialDistanceMeters: Double? = null,
+    exerciseType: ExerciseType = ExerciseType.WEIGHT_REPS,
+    isEdit: Boolean = false,
     useHapticFeedback: Boolean = false
 ) {
     val haptic = LocalHapticFeedback.current
     var reps by remember(initialReps) { mutableIntStateOf(initialReps.coerceAtLeast(1)) }
+    var weightText by remember(initialWeight) {
+        mutableStateOf(
+            if (initialWeight % 1.0 == 0.0) initialWeight.toInt().toString() else initialWeight.toString()
+        )
+    }
+    var setType by remember(initialSetType) { mutableStateOf(initialSetType) }
+    var rpe by remember(initialRpe) { mutableStateOf(initialRpe) }
+    var durationText by remember(initialDurationSeconds) {
+        mutableStateOf(initialDurationSeconds?.toString().orEmpty())
+    }
+    var distanceText by remember(initialDistanceMeters) {
+        mutableStateOf(initialDistanceMeters?.let { if (it % 1.0 == 0.0) it.toInt().toString() else it.toString() }.orEmpty())
+    }
     var isVisible by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { isVisible = true }
@@ -99,14 +136,18 @@ fun RepsInputDialog(
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 6.dp
         ) {
-            Column(modifier = Modifier.padding(24.dp)) {
+            Column(
+                modifier = Modifier
+                    .padding(24.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
                 Text(
-                    text = stringResource(R.string.enter_reps),
+                    text = stringResource(if (isEdit) R.string.edit_set else R.string.enter_reps),
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.primary
                 )
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
 
                 Text(
                     text = stringResource(R.string.how_many_reps),
@@ -114,8 +155,22 @@ fun RepsInputDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                Spacer(modifier = Modifier.height(20.dp))
+                if (isEdit && exerciseType == ExerciseType.WEIGHT_REPS) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = weightText,
+                        onValueChange = { weightText = it },
+                        label = { Text(stringResource(R.string.weight_kg)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
 
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Reps stepper
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -131,12 +186,9 @@ fun RepsInputDialog(
                             }
                         },
                         enabled = reps > 1,
-                        modifier = Modifier.size(52.dp)
+                        modifier = Modifier.size(50.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Remove,
-                            contentDescription = null
-                        )
+                        Icon(imageVector = Icons.Rounded.Remove, contentDescription = null)
                     }
 
                     Spacer(modifier = Modifier.width(16.dp))
@@ -144,8 +196,8 @@ fun RepsInputDialog(
                     Text(
                         text = reps.toString(),
                         style = customFont.numeralMedium,
-                        fontSize = 48.sp,
-                        modifier = Modifier.widthIn(min = 84.dp),
+                        fontSize = 44.sp,
+                        modifier = Modifier.widthIn(min = 80.dp),
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -159,16 +211,13 @@ fun RepsInputDialog(
                                 haptic.performHapticFeedback(HapticFeedbackType.KeyboardTap)
                             }
                         },
-                        modifier = Modifier.size(52.dp)
+                        modifier = Modifier.size(50.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = null
-                        )
+                        Icon(imageVector = Icons.Rounded.Add, contentDescription = null)
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -194,7 +243,86 @@ fun RepsInputDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(24.dp))
+                // Duration / Distance inputs for TIME_BASED & CARDIO
+                if (exerciseType == ExerciseType.TIME_BASED || exerciseType == ExerciseType.CARDIO) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = durationText,
+                            onValueChange = { durationText = it.filter { ch -> ch.isDigit() } },
+                            label = { Text(stringResource(R.string.duration_seconds_label)) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (exerciseType == ExerciseType.CARDIO) {
+                            OutlinedTextField(
+                                value = distanceText,
+                                onValueChange = { distanceText = it },
+                                label = { Text(stringResource(R.string.distance_meters_label)) },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Set Type selector
+                Text(
+                    text = stringResource(R.string.set_type),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SetType.entries.forEach { type ->
+                        FilterChip(
+                            selected = setType == type,
+                            onClick = { setType = type },
+                            label = { Text(getSetTypeStringResource(type)) }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Optional RPE selector (6–10)
+                Text(
+                    text = stringResource(R.string.rpe_label),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FilterChip(
+                        selected = rpe == null,
+                        onClick = { rpe = null },
+                        label = { Text(stringResource(R.string.rpe_none)) }
+                    )
+                    listOf(6, 7, 8, 9, 10).forEach { value ->
+                        FilterChip(
+                            selected = rpe == value,
+                            onClick = { rpe = value },
+                            label = { Text("$value") }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -207,7 +335,19 @@ fun RepsInputDialog(
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
                         onClick = {
-                            onConfirm(reps)
+                            val parsedWeight = weightText.replace(',', '.').toDoubleOrNull() ?: initialWeight
+                            val parsedDuration = durationText.toIntOrNull()
+                            val parsedDistance = distanceText.replace(',', '.').toDoubleOrNull()
+                            onConfirm(
+                                SetInputResult(
+                                    weight = parsedWeight.coerceAtLeast(0.0),
+                                    reps = reps,
+                                    setType = setType,
+                                    rpe = rpe,
+                                    durationSeconds = parsedDuration,
+                                    distanceMeters = parsedDistance
+                                )
+                            )
                             closeWithAnimation()
                         }
                     ) {

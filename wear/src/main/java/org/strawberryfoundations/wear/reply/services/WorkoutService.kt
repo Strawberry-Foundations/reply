@@ -8,7 +8,9 @@ import android.app.Service
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.os.Binder
+import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.wear.ongoing.OngoingActivity
@@ -20,14 +22,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import org.strawberryfoundations.wear.reply.MainActivity
-import org.strawberryfoundations.wear.reply.R
+import org.strawberryfoundations.reply.core.util.formatDurationCompact
 import org.strawberryfoundations.reply.room.AppDatabase
 import org.strawberryfoundations.reply.room.entities.Exercise
 import org.strawberryfoundations.reply.room.entities.ExerciseGroup
 import org.strawberryfoundations.reply.room.entities.SessionStatus
 import org.strawberryfoundations.reply.room.entities.WorkoutSession
 import org.strawberryfoundations.reply.room.entities.getExerciseGroupEmoji
+import org.strawberryfoundations.wear.reply.MainActivity
+import org.strawberryfoundations.wear.reply.R
 import org.strawberryfoundations.wear.reply.tile.MainTileService
 
 class WorkoutService : Service() {
@@ -51,6 +54,7 @@ class WorkoutService : Service() {
         }
 
         fun stopService(context: Context) {
+            RestTimerAlarmHelper.cancelRestEndAlarm(context)
             context.stopService(Intent(context, WorkoutService::class.java))
             requestTileUpdate(context)
         }
@@ -73,7 +77,7 @@ class WorkoutService : Service() {
             requestTileUpdate(context)
         }
 
-        private fun requestTileUpdate(context: Context) {
+        fun requestTileUpdate(context: Context) {
             val appContext = context.applicationContext
             runCatching {
                 TileService.getUpdater(appContext)
@@ -102,6 +106,18 @@ class WorkoutService : Service() {
         createNotificationChannel()
     }
 
+    private fun startForegroundSpecialUse(notification: Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             "UPDATE_SESSION" -> {
@@ -114,7 +130,7 @@ class WorkoutService : Service() {
                 val sessionId = intent?.getLongExtra("SESSION_ID", -1L) ?: -1L
                 if (sessionId != -1L) {
                     currentSessionId = sessionId
-                    startForeground(NOTIFICATION_ID, createNotification(sessionId))
+                    startForegroundSpecialUse(createNotification(sessionId))
                     scope.launch {
                         val session = dao.getSessionByIdOnce(sessionId)
                         val exercise = session?.let { s -> exerciseDao.getById(s.exerciseId) }
@@ -168,7 +184,11 @@ class WorkoutService : Service() {
         )
     }
 
-    private fun createNotification(sessionId: Long, session: WorkoutSession? = null, exercise: Exercise? = null): Notification {
+    private fun createNotification(
+        sessionId: Long,
+        session: WorkoutSession? = null,
+        exercise: Exercise? = null
+    ): Notification {
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra("SESSION_ID", sessionId)
@@ -204,11 +224,16 @@ class WorkoutService : Service() {
             append(getString(R.string.sets))
             if (session?.isResting == true && session.restTimerSeconds > 0) {
                 append(" • ")
-                append(getString(R.string.rest_timer_short, formatDuration(session.restTimerSeconds.toLong())))
+                append(
+                    getString(
+                        R.string.rest_timer_short,
+                        formatDurationCompact(session.restTimerSeconds.toLong())
+                    )
+                )
             }
             if (isPaused) {
                 append(" • ")
-                append(formatDuration(elapsedSeconds))
+                append(formatDurationCompact(elapsedSeconds))
             }
         }
 
@@ -229,7 +254,8 @@ class WorkoutService : Service() {
             notificationBuilder.setUsesChronometer(true)
         }
 
-        val elapsedRealtimeAtStart = startTime - (System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime())
+        val elapsedRealtimeAtStart =
+            startTime - (System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime())
 
         if (!isPaused) {
             val ongoingActivityStatus = Status.Builder()
@@ -252,17 +278,6 @@ class WorkoutService : Service() {
         }
 
         return notificationBuilder.build()
-    }
-
-    private fun formatDuration(seconds: Long): String {
-        val hours = seconds / 3600
-        val minutes = (seconds % 3600) / 60
-        val secs = seconds % 60
-        return if (hours > 0) {
-            "%d:%02d:%02d".format(hours, minutes, secs)
-        } else {
-            "%d:%02d".format(minutes, secs)
-        }
     }
 
     private fun createNotificationChannel() {

@@ -69,22 +69,18 @@ dependencies {
     // Material icons & Navigation
     implementation(libs.androidx.material.icons.extended)
     implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.material3.adaptive.navigation.suite)
 
-    // Browser
-    implementation(libs.androidx.browser)
+    // Glance Home Screen Widget
+    implementation(libs.androidx.glance.appwidget)
+    implementation(libs.androidx.glance.material3)
 
-    // Ktor
-    implementation(libs.ktor.client.core)
-    implementation(libs.ktor.client.cio)
-
-    // Coil
-    implementation(libs.coil.compose)
-
-    // Accompanist
-    implementation(libs.accompanist.flowlayout)
+    // Health Connect
+    implementation(libs.androidx.health.connect)
 
     // Testing
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.ui.test.junit4)

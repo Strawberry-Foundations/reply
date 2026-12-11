@@ -23,6 +23,14 @@ enum class ExerciseGroup {
     OTHER
 }
 
+@Serializable
+enum class ExerciseType {
+    WEIGHT_REPS,
+    BODYWEIGHT_REPS,
+    TIME_BASED,
+    CARDIO
+}
+
 fun getExerciseGroupEmoji(group: ExerciseGroup): String = when (group) {
     ExerciseGroup.UPPER_BODY -> "💪"
     ExerciseGroup.LEGS -> "🦵"
@@ -36,6 +44,14 @@ fun getExerciseGroupStringResource(group: ExerciseGroup): String = when (group) 
     ExerciseGroup.LEGS -> stringResource(R.string.legs)
     ExerciseGroup.CARDIO -> stringResource(R.string.cardio)
     ExerciseGroup.OTHER -> stringResource(R.string.other)
+}
+
+@Composable
+fun getExerciseTypeStringResource(type: ExerciseType): String = when (type) {
+    ExerciseType.WEIGHT_REPS -> stringResource(R.string.exercise_type_weight_reps)
+    ExerciseType.BODYWEIGHT_REPS -> stringResource(R.string.exercise_type_bodyweight_reps)
+    ExerciseType.TIME_BASED -> stringResource(R.string.exercise_type_time_based)
+    ExerciseType.CARDIO -> stringResource(R.string.exercise_type_cardio)
 }
 
 @Serializable
@@ -55,12 +71,15 @@ data class Exercise(
     @ColumnInfo(name = "weight_unit") val weightUnit: String = "kg",
     val note: String = "",
     @ColumnInfo(name = "group") val group: ExerciseGroup = ExerciseGroup.OTHER,
+    @ColumnInfo(name = "exercise_type", defaultValue = "WEIGHT_REPS")
+    val exerciseType: ExerciseType = ExerciseType.WEIGHT_REPS,
     val color: String = "",
 
     // metadata
     @ColumnInfo(name = "created_at") val createdAt: Long = System.currentTimeMillis(),
     @ColumnInfo(name = "updated_at") val updatedAt: Long? = null,
     val archived: Boolean = false,
+    @ColumnInfo(name = "deleted_at") val deletedAt: Long? = null,
     @ColumnInfo(name = "sync_id", defaultValue = "") val syncId: String = UUID.randomUUID().toString()
 )
 

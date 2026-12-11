@@ -46,9 +46,14 @@ import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material3.Button
@@ -110,12 +115,23 @@ import org.strawberryfoundations.reply.ui.composable.ColorPickerDialog
 import org.strawberryfoundations.reply.ui.composable.DeleteExerciseDialog
 import org.strawberryfoundations.reply.ui.composable.EditExerciseDialog
 import org.strawberryfoundations.reply.ui.composable.NoteEditDialog
+import androidx.compose.ui.platform.LocalContext
 import org.strawberryfoundations.reply.core.util.colorToHex
 import org.strawberryfoundations.reply.core.util.darkenColor
+import org.strawberryfoundations.reply.core.util.formatDuration
 import org.strawberryfoundations.reply.core.util.hexToColor
+import org.strawberryfoundations.reply.room.entities.WorkoutPlan
 import org.strawberryfoundations.reply.room.entities.formatWeightValue
+import org.strawberryfoundations.reply.room.viewmodels.WorkoutPlanViewModel
+import org.strawberryfoundations.reply.ui.composable.RoutineDialog
 import org.strawberryfoundations.reply.ui.composable.WeightStepper
 import org.strawberryfoundations.reply.ui.theme.customFont
+
+private enum class ExerciseSortOption {
+    RECENT,
+    NAME,
+    WEIGHT
+}
 
 
 @Composable
@@ -126,17 +142,7 @@ private fun ActiveTrainingBanner(
     isPaused: Boolean,
     onClick: () -> Unit
 ) {
-    val hours = elapsedSeconds / 3600
-    val minutes = (elapsedSeconds % 3600) / 60
-    val seconds = elapsedSeconds % 60
-
-    val locale = LocalLocale.current.platformLocale
-
-    val timeString = if (hours > 0) {
-        String.format(locale, "%d:%02d:%02d", hours, minutes, seconds)
-    } else {
-        String.format(locale, "%02d:%02d", minutes, seconds)
-    }
+    val timeString = formatDuration(elapsedSeconds)
 
     val containerColor = if (isPaused) {
         MaterialTheme.colorScheme.tertiaryContainer
@@ -245,19 +251,27 @@ private fun ActiveTrainingBanner(
 @Composable
 fun TrainingView(
     viewModel: ExerciseViewModel = viewModel(),
+    planViewModel: WorkoutPlanViewModel = viewModel(),
     settings: AppSettings,
     onExerciseClick: (Long) -> Unit,
     onActiveSessionClick: (Long) -> Unit = {},
 ) {
+    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val locale = LocalLocale.current.platformLocale
     val exercises by viewModel.trainings.collectAsState()
     val archivedExercises by viewModel.archivedTrainings.collectAsState()
+    val workoutPlans by planViewModel.plans.collectAsState()
     val exerciseGroups = remember { listOf(null) + ExerciseGroup.entries }
     var selectedGroup by remember { mutableStateOf<ExerciseGroup?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
+    var sortOption by remember { mutableStateOf(ExerciseSortOption.RECENT) }
+    var sortMenuExpanded by remember { mutableStateOf(false) }
     var expandedItemIndex by remember { mutableIntStateOf(-1) }
     var showCreateDialog by remember { mutableStateOf(false) }
     var showArchived by remember { mutableStateOf(false) }
+    var showRoutineDialog by remember { mutableStateOf(false) }
+    var editingPlan by remember { mutableStateOf<WorkoutPlan?>(null) }
 
     // Active Session State (show for both ACTIVE and PAUSED)
     val activeSession by SessionManager.currentSession.collectAsState()
@@ -268,12 +282,21 @@ fun TrainingView(
     val hasOngoingSession = activeSession?.status == SessionStatus.ACTIVE ||
         activeSession?.status == SessionStatus.PAUSED
 
-    val filteredExercises by remember(exercises, selectedGroup) {
+    val filteredExercises by remember(exercises, selectedGroup, searchQuery, sortOption) {
         derivedStateOf {
-            if (selectedGroup == null) {
-                exercises.toList()
-            } else {
-                exercises.filter { it.group == selectedGroup }
+            val q = searchQuery.trim().lowercase()
+            val base = exercises.filter { ex ->
+                val matchesGroup = selectedGroup == null || ex.group == selectedGroup
+                val matchesSearch = q.isEmpty() ||
+                    ex.name.lowercase().contains(q) ||
+                    (ex.altName?.lowercase()?.contains(q) == true) ||
+                    ex.note.lowercase().contains(q)
+                matchesGroup && matchesSearch
+            }
+            when (sortOption) {
+                ExerciseSortOption.RECENT -> base.sortedByDescending { it.updatedAt ?: it.createdAt }
+                ExerciseSortOption.NAME -> base.sortedBy { it.name.lowercase() }
+                ExerciseSortOption.WEIGHT -> base.sortedByDescending { it.weight ?: 0.0 }
             }
         }
     }
@@ -346,6 +369,206 @@ fun TrainingView(
                         isPaused = activeSession?.status == SessionStatus.PAUSED,
                         onClick = { onActiveSessionClick(currentExercise.id) }
                     )
+                }
+            }
+
+            // Search & Sort bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = {
+                        searchQuery = it
+                        expandedItemIndex = -1
+                    },
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.search_workouts),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = stringResource(R.string.cancel),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier.weight(1f)
+                )
+
+                Box {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        onClick = { sortMenuExpanded = true },
+                        modifier = Modifier.size(52.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Sort,
+                                contentDescription = stringResource(R.string.sort_by),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    DropdownMenu(
+                        expanded = sortMenuExpanded,
+                        onDismissRequest = { sortMenuExpanded = false }
+                    ) {
+                        val sortEntries = listOf(
+                            ExerciseSortOption.RECENT to R.string.sort_recent,
+                            ExerciseSortOption.NAME to R.string.sort_name,
+                            ExerciseSortOption.WEIGHT to R.string.sort_weight
+                        )
+                        sortEntries.forEach { (option, labelRes) ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(labelRes),
+                                        fontWeight = if (sortOption == option) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                },
+                                trailingIcon = if (sortOption == option) {
+                                    { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                                } else null,
+                                onClick = {
+                                    sortOption = option
+                                    sortMenuExpanded = false
+                                    expandedItemIndex = -1
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Routines horizontal section
+            if (exercises.isNotEmpty()) {
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp, bottom = 2.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    item(key = "add_routine_chip") {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            onClick = {
+                                editingPlan = null
+                                showRoutineDialog = true
+                            }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Add,
+                                    contentDescription = stringResource(R.string.new_routine),
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.routines),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                            }
+                        }
+                    }
+
+                    itemsIndexed(workoutPlans, key = { _, plan -> "plan_${plan.id}" }) { _, plan ->
+                        val planItems = remember(plan.itemsJson) { plan.decodedItems() }
+                        val resolvedExercises = remember(planItems, exercises) {
+                            planItems.mapNotNull { item ->
+                                exercises.firstOrNull {
+                                    (item.exerciseSyncId.isNotBlank() && it.syncId == item.exerciseSyncId) ||
+                                        it.id == item.exerciseId
+                                }
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            onClick = {
+                                if (resolvedExercises.isNotEmpty()) {
+                                    val started = SessionManager.startRoutine(context, plan, resolvedExercises)
+                                    if (started != null) {
+                                        onActiveSessionClick(started.id)
+                                    }
+                                } else {
+                                    editingPlan = plan
+                                    showRoutineDialog = true
+                                }
+                            }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PlayArrow,
+                                    contentDescription = stringResource(R.string.quick_start),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Column {
+                                    Text(
+                                        text = plan.name,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.routine_exercises_count, resolvedExercises.size),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        editingPlan = plan
+                                        showRoutineDialog = true
+                                    },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Edit,
+                                        contentDescription = stringResource(R.string.edit_routine),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -608,6 +831,36 @@ fun TrainingView(
                                             style = customFont.numeralMedium,
                                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                                         )
+                                    }
+
+                                    Spacer(Modifier.width(4.dp))
+
+                                    // 1-Tap Quick-Start button
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = overlayColor,
+                                        onClick = {
+                                            if (settings.useHapticFeedback) {
+                                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                            }
+                                            SessionManager.clearRoutine()
+                                            SessionManager.startSession(
+                                                context = context,
+                                                exerciseId = exercise.id,
+                                                weight = exercise.weight ?: 0.0
+                                            )
+                                            onActiveSessionClick(exercise.id)
+                                        },
+                                        modifier = Modifier.size(38.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.PlayArrow,
+                                                contentDescription = stringResource(R.string.quick_start),
+                                                tint = textColor,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
                                     }
 
                                     IconButton(
@@ -1188,6 +1441,28 @@ fun TrainingView(
                     expandedItemIndex = -1
                 },
                 onDismiss = { showDeleteDialog = false }
+            )
+        }
+
+        if (showRoutineDialog) {
+            RoutineDialog(
+                initialPlan = editingPlan,
+                availableExercises = exercises,
+                onSave = { plan ->
+                    if (editingPlan == null) {
+                        planViewModel.insert(plan)
+                    } else {
+                        planViewModel.update(plan)
+                    }
+                    showRoutineDialog = false
+                },
+                onDelete = editingPlan?.let { plan ->
+                    {
+                        planViewModel.delete(plan)
+                        showRoutineDialog = false
+                    }
+                },
+                onDismiss = { showRoutineDialog = false }
             )
         }
     }

@@ -1,9 +1,14 @@
 package org.strawberryfoundations.reply
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -16,14 +21,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -33,12 +38,11 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarDefaults
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -60,13 +64,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import androidx.navigation.navArgument
+import androidx.navigation.toRoute
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
 import org.strawberryfoundations.material.symbols.MaterialSymbols
 import org.strawberryfoundations.material.symbols.filled.DevicesWearables
 import org.strawberryfoundations.material.symbols.filled.Exercise
@@ -74,11 +84,12 @@ import org.strawberryfoundations.material.symbols.outlined.DevicesWearables
 import org.strawberryfoundations.material.symbols.outlined.Exercise
 import org.strawberryfoundations.reply.core.AppSettings
 import org.strawberryfoundations.reply.core.SettingsDataStore
+import org.strawberryfoundations.reply.core.util.darkenColor
+import org.strawberryfoundations.reply.core.util.hexToColor
 import org.strawberryfoundations.reply.room.viewmodels.ExerciseViewModel
 import org.strawberryfoundations.reply.room.viewmodels.WorkoutSessionViewModel
 import org.strawberryfoundations.reply.service.SessionManager
-import org.strawberryfoundations.reply.core.util.darkenColor
-import org.strawberryfoundations.reply.core.util.hexToColor
+import org.strawberryfoundations.reply.service.WorkoutService
 import org.strawberryfoundations.reply.ui.theme.AppTheme
 import org.strawberryfoundations.reply.ui.views.ActiveExercise
 import org.strawberryfoundations.reply.ui.views.ChangelogView
@@ -86,27 +97,93 @@ import org.strawberryfoundations.reply.ui.views.DebugView
 import org.strawberryfoundations.reply.ui.views.DeviceView
 import org.strawberryfoundations.reply.ui.views.ExerciseDetail
 import org.strawberryfoundations.reply.ui.views.SettingsView
+import org.strawberryfoundations.reply.ui.views.StatsDashboardView
 import org.strawberryfoundations.reply.ui.views.TrainingView
+import org.strawberryfoundations.reply.widget.ReplyGlanceWidget
 
+// Type-safe Compose Navigation routes
+@Serializable
+data object MainRoute
 
-// Class: MainActivity
+@Serializable
+data class ExerciseDetailRoute(val exerciseId: Long)
+
+@Serializable
+data class ActiveExerciseRoute(val exerciseId: Long)
+
+@Serializable
+data object DebugRoute
+
+@Serializable
+data object ChangelogRoute
+
 class MainActivity : ComponentActivity() {
     private lateinit var appSettings: SettingsDataStore
+
+    private val _pendingExerciseId = MutableStateFlow<Long?>(null)
+    val pendingExerciseId: StateFlow<Long?> = _pendingExerciseId.asStateFlow()
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* Permission result handled gracefully by Android NotificationManager */ }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         appSettings = SettingsDataStore(applicationContext)
 
+        WorkoutService.onSessionFinishedCallback = { ctx ->
+            CoroutineScope(Dispatchers.IO).launch {
+                runCatching { ReplyGlanceWidget.refresh(ctx) }
+            }
+        }
+
+        requestNotificationPermissionIfNeeded()
+        handleDeepLinkIntent(intent)
+
         setContent {
-            MainViewWithPersistence(appSettings)
+            MainViewWithPersistence(
+                appSettings = appSettings,
+                pendingExerciseIdFlow = pendingExerciseId,
+                onPendingExerciseConsumed = { _pendingExerciseId.value = null }
+            )
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleDeepLinkIntent(intent)
+    }
+
+    private fun handleDeepLinkIntent(intent: Intent?) {
+        val exerciseId = intent?.getLongExtra(WorkoutService.EXTRA_EXERCISE_ID, -1L) ?: -1L
+        if (exerciseId > 0L) {
+            _pendingExerciseId.value = exerciseId
+            intent?.removeExtra(WorkoutService.EXTRA_EXERCISE_ID)
+            intent?.removeExtra(WorkoutService.EXTRA_SESSION_ID)
+        }
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
         }
     }
 }
 
-// Composable: MainViewWithPersistence
 @Composable
-fun MainViewWithPersistence(appSettings: SettingsDataStore) {
+fun MainViewWithPersistence(
+    appSettings: SettingsDataStore,
+    pendingExerciseIdFlow: StateFlow<Long?> = MutableStateFlow(null),
+    onPendingExerciseConsumed: () -> Unit = {}
+) {
     val settings by appSettings.settingsFlow.collectAsState(initial = AppSettings())
     val scope = rememberCoroutineScope()
 
@@ -117,12 +194,13 @@ fun MainViewWithPersistence(appSettings: SettingsDataStore) {
                 scope.launch {
                     appSettings.updateSettings(update)
                 }
-            }
+            },
+            pendingExerciseIdFlow = pendingExerciseIdFlow,
+            onPendingExerciseConsumed = onPendingExerciseConsumed
         )
     }
 }
 
-// Composable: MainView
 @OptIn(
     ExperimentalMaterial3Api::class,
     ExperimentalMaterial3ExpressiveApi::class
@@ -131,6 +209,8 @@ fun MainViewWithPersistence(appSettings: SettingsDataStore) {
 fun MainView(
     settings: AppSettings,
     onSettingsChange: (AppSettings.() -> AppSettings) -> Unit,
+    pendingExerciseIdFlow: StateFlow<Long?> = MutableStateFlow(null),
+    onPendingExerciseConsumed: () -> Unit = {},
     exerciseViewModel: ExerciseViewModel = viewModel(),
     sessionViewModel: WorkoutSessionViewModel = viewModel(),
 ) {
@@ -138,40 +218,51 @@ fun MainView(
 
     var selectedItem by rememberSaveable { mutableIntStateOf(0) }
     val navController = rememberNavController()
+    val pendingExerciseId by pendingExerciseIdFlow.collectAsState()
+    val activeSession by sessionViewModel.activeSession.collectAsState()
+    var hasAutoNavigatedToSession by rememberSaveable { mutableStateOf(false) }
 
-    var hasNavigatedToSession by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        if (context is ComponentActivity) {
-            val intentSessionId = context.intent?.getLongExtra("navigate_to_session", -1L)
-            if (intentSessionId != null && intentSessionId != -1L) {
-                navController.navigate("activeExercise/$intentSessionId")
-                context.intent?.removeExtra("navigate_to_session")
-                hasNavigatedToSession = true
-            } else {
-                val currentSession = sessionViewModel.activeSession.value
-                if (currentSession != null && !hasNavigatedToSession) {
-                    SessionManager.bindService(context)
-                    navController.navigate("activeExercise/${currentSession.id}")
-                    hasNavigatedToSession = true
-                }
+    // Navigate when notification or widget deep-link delivers an exerciseId
+    LaunchedEffect(pendingExerciseId) {
+        val targetExerciseId = pendingExerciseId
+        if (targetExerciseId != null && targetExerciseId > 0L) {
+            SessionManager.bindService(context)
+            navController.navigate(ActiveExerciseRoute(targetExerciseId)) {
+                launchSingleTop = true
             }
+            hasAutoNavigatedToSession = true
+            onPendingExerciseConsumed()
+        }
+    }
+
+    // Resume an existing active session once on initial launch
+    LaunchedEffect(activeSession?.id) {
+        val session = activeSession
+        if (session != null && !hasAutoNavigatedToSession) {
+            SessionManager.bindService(context)
+            navController.navigate(ActiveExerciseRoute(session.exerciseId)) {
+                launchSingleTop = true
+            }
+            hasAutoNavigatedToSession = true
         }
     }
 
     val items = listOf(
         stringResource(R.string.workout),
+        stringResource(R.string.dashboard),
         stringResource(R.string.device),
         stringResource(R.string.settings),
     )
 
     val selectedIcons = listOf(
         MaterialSymbols.Filled.Exercise,
+        Icons.Filled.BarChart,
         MaterialSymbols.Filled.DevicesWearables,
         Icons.Filled.Settings,
     )
     val unselectedIcons = listOf(
         MaterialSymbols.Outlined.Exercise,
+        Icons.Outlined.BarChart,
         MaterialSymbols.Outlined.DevicesWearables,
         Icons.Outlined.Settings,
     )
@@ -180,7 +271,7 @@ fun MainView(
 
     NavHost(
         navController = navController,
-        startDestination = "main",
+        startDestination = MainRoute,
         modifier = Modifier
             .fillMaxSize()
             .background(color = MaterialTheme.colorScheme.background),
@@ -209,153 +300,149 @@ fun MainView(
             )
         }
     ) {
-        // Navigation Route: main
-        composable("main") {
-            Scaffold(
-                modifier = Modifier.fillMaxSize(),
-                containerColor = MaterialTheme.colorScheme.background,
-                topBar = {
-                    CenterAlignedTopAppBar(
-                        navigationIcon = {
-                            AnimatedContent(
-                                targetState = selectedItem,
-                                label = "topBarIcon"
-                            ) { index ->
+        composable<MainRoute> {
+            NavigationSuiteScaffold(
+                navigationSuiteItems = {
+                    items.forEachIndexed { index, item ->
+                        item(
+                            icon = {
                                 Icon(
-                                    imageVector = selectedIcons[index],
-                                    contentDescription = items[index],
-                                    modifier = Modifier
-                                        .padding(start = 16.dp, end = 12.dp)
-                                        .size(24.dp),
+                                    imageVector = if (selectedItem == index) {
+                                        selectedIcons[index]
+                                    } else {
+                                        unselectedIcons[index]
+                                    },
+                                    contentDescription = item
                                 )
-                            }
-                        },
-                        title = {
-                            AnimatedContent(
-                                targetState = selectedItem,
-                                transitionSpec = {
-                                    fadeIn(tween(200)) togetherWith fadeOut(tween(150))
-                                },
-                                label = "topBarTitle"
-                            ) { index ->
-                                if (index == 0) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            text = "Reply",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontSize = 24.sp
-                                        )
-                                        Text(
-                                            text = "+",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontSize = 24.sp,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-                                } else {
-                                    Text(
-                                        text = items[index],
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontSize = 22.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                            },
+                            label = {
+                                Text(
+                                    text = item,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontSize = 12.sp,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            selected = selectedItem == index,
+                            onClick = { selectedItem = index }
+                        )
+                    }
+                }
+            ) {
+                Scaffold(
+                    modifier = Modifier.fillMaxSize(),
+                    containerColor = MaterialTheme.colorScheme.background,
+                    topBar = {
+                        CenterAlignedTopAppBar(
+                            navigationIcon = {
+                                AnimatedContent(
+                                    targetState = selectedItem,
+                                    label = "topBarIcon"
+                                ) { index ->
+                                    Icon(
+                                        imageVector = selectedIcons[index],
+                                        contentDescription = items[index],
+                                        modifier = Modifier
+                                            .padding(start = 16.dp, end = 12.dp)
+                                            .size(24.dp),
                                     )
                                 }
-                            }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = navBarColor,
-                            scrolledContainerColor = navBarColor
-                        )
-                    )
-                },
-                bottomBar = {
-                    NavigationBar(
-                        containerColor = navBarColor,
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 4.dp),
-                        ) {
-                            items.forEachIndexed { index, item ->
-                                NavigationBarItem(
-                                    modifier = Modifier.padding(horizontal = 4.dp),
-                                    icon = {
-                                        Icon(
-                                            imageVector = if (selectedItem == index) {
-                                                selectedIcons[index]
-                                            } else {
-                                                unselectedIcons[index]
-                                            },
-                                            contentDescription = item
-                                        )
+                            },
+                            title = {
+                                AnimatedContent(
+                                    targetState = selectedItem,
+                                    transitionSpec = {
+                                        fadeIn(tween(200)) togetherWith fadeOut(tween(150))
                                     },
-                                    label = {
+                                    label = "topBarTitle"
+                                ) { index ->
+                                    if (index == 0) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                text = "Reply",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontSize = 24.sp
+                                            )
+                                            Text(
+                                                text = "+",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontSize = 24.sp,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    } else {
                                         Text(
-                                            text = item,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontSize = 12.sp,
-                                            textAlign = TextAlign.Center,
+                                            text = items[index],
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontSize = 22.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
-                                    },
-                                    selected = selectedItem == index,
-                                    onClick = { selectedItem = index },
-                                )
-                            }
-                        }
+                                    }
+                                }
+                            },
+                            colors = TopAppBarDefaults.topAppBarColors(
+                                containerColor = navBarColor,
+                                scrolledContainerColor = navBarColor
+                            )
+                        )
                     }
-                },
-            ) { innerPadding ->
-                AnimatedContent(
-                    targetState = selectedItem,
-                    transitionSpec = {
-                        fadeIn(tween(200)) togetherWith fadeOut(tween(150))
-                    },
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                        .background(MaterialTheme.colorScheme.background),
-                    label = "mainTabContent"
-                ) { index ->
-                    when (index) {
-                        0 -> TrainingView(
-                            settings = settings,
-                            onExerciseClick = { exerciseId ->
-                                navController.navigate("exerciseDetail/$exerciseId")
-                            },
-                            onActiveSessionClick = { exerciseId ->
-                                navController.navigate("activeExercise/$exerciseId")
-                            }
-                        )
-                        1 -> DeviceView(
-                            settings = settings
-                        )
-                        2 -> SettingsView(
-                            settings = settings,
-                            onSettingsChange = onSettingsChange,
-                            onDebugClick = {
-                                navController.navigate("debug")
-                            },
-                            onChangelogClick = {
-                                navController.navigate("changelog")
-                            }
-                        )
+                ) { innerPadding ->
+                    AnimatedContent(
+                        targetState = selectedItem,
+                        transitionSpec = {
+                            fadeIn(tween(200)) togetherWith fadeOut(tween(150))
+                        },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding)
+                            .background(MaterialTheme.colorScheme.background),
+                        label = "mainTabContent"
+                    ) { index ->
+                        when (index) {
+                            0 -> TrainingView(
+                                settings = settings,
+                                onExerciseClick = { exerciseId ->
+                                    navController.navigate(ExerciseDetailRoute(exerciseId))
+                                },
+                                onActiveSessionClick = { exerciseId ->
+                                    navController.navigate(ActiveExerciseRoute(exerciseId)) {
+                                        launchSingleTop = true
+                                    }
+                                }
+                            )
+                            1 -> StatsDashboardView(
+                                settings = settings,
+                                onExerciseClick = { exerciseId ->
+                                    navController.navigate(ExerciseDetailRoute(exerciseId))
+                                }
+                            )
+                            2 -> DeviceView(
+                                settings = settings
+                            )
+                            3 -> SettingsView(
+                                settings = settings,
+                                onSettingsChange = onSettingsChange,
+                                onDebugClick = {
+                                    navController.navigate(DebugRoute)
+                                },
+                                onChangelogClick = {
+                                    navController.navigate(ChangelogRoute)
+                                }
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // Navigation Route: exerciseDetail/{exerciseId}
-        composable(
-            route = "exerciseDetail/{exerciseId}",
-            arguments = listOf(navArgument("exerciseId") { type = NavType.LongType })
-        ) { backStackEntry ->
-            val exerciseId = backStackEntry.arguments?.getLong("exerciseId") ?: 0L
+        composable<ExerciseDetailRoute> { backStackEntry ->
+            val route = backStackEntry.toRoute<ExerciseDetailRoute>()
             val trainings by exerciseViewModel.trainings.collectAsState()
-            val exercise = trainings.firstOrNull { it.id == exerciseId }
+            val archived by exerciseViewModel.archivedTrainings.collectAsState()
+            val exercise = (trainings + archived).firstOrNull { it.id == route.exerciseId }
 
             if (exercise == null) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -405,7 +492,9 @@ fun MainView(
                     ExerciseDetail(
                         exercise = exercise,
                         onStartTraining = { exerciseToStart ->
-                            navController.navigate("activeExercise/${exerciseToStart.id}")
+                            navController.navigate(ActiveExerciseRoute(exerciseToStart.id)) {
+                                launchSingleTop = true
+                            }
                         },
                         settings = settings,
                         onExerciseDelete = {
@@ -416,15 +505,11 @@ fun MainView(
             }
         }
 
-        // Navigation Route: activeExercise/{exerciseId}
-        composable(
-            route = "activeExercise/{exerciseId}",
-            arguments = listOf(navArgument("exerciseId") { type = NavType.LongType })
-        ) { backStackEntry ->
-            val exerciseId = backStackEntry.arguments?.getLong("exerciseId") ?: 0L
+        composable<ActiveExerciseRoute> { backStackEntry ->
+            val route = backStackEntry.toRoute<ActiveExerciseRoute>()
 
             ActiveExercise(
-                sessionId = exerciseId,
+                sessionId = route.exerciseId,
                 settings = settings,
                 onSessionComplete = {
                     navController.popBackStack()
@@ -435,8 +520,7 @@ fun MainView(
             )
         }
 
-        // Navigation Route: debug
-        composable(route = "debug") {
+        composable<DebugRoute> {
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
                 containerColor = MaterialTheme.colorScheme.background,
@@ -470,8 +554,7 @@ fun MainView(
             }
         }
 
-        // Navigation Route: changelog
-        composable(route = "changelog") {
+        composable<ChangelogRoute> {
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
                 containerColor = MaterialTheme.colorScheme.background,

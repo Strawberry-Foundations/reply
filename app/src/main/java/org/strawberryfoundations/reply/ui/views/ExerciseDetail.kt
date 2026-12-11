@@ -35,8 +35,8 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingToolbarDefaults
-import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -71,18 +71,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.viewmodel.compose.viewModel
-import kotlinx.serialization.json.Json
 import org.strawberryfoundations.material.symbols.MaterialSymbols
 import org.strawberryfoundations.material.symbols.filled.Weight
 import org.strawberryfoundations.material.symbols.outlined.Delete
 import org.strawberryfoundations.material.symbols.outlined.Edit
 import org.strawberryfoundations.reply.R
 import org.strawberryfoundations.reply.core.AppSettings
+import org.strawberryfoundations.reply.core.stats.WeightTrend
+import org.strawberryfoundations.reply.core.stats.WorkoutStats
+import org.strawberryfoundations.reply.core.util.hexToColor
 import org.strawberryfoundations.reply.room.entities.Exercise
-import org.strawberryfoundations.reply.room.entities.SessionStatus
-import org.strawberryfoundations.reply.room.entities.WorkoutSet
+import org.strawberryfoundations.reply.room.entities.formatWeightValue
 import org.strawberryfoundations.reply.room.entities.getExerciseGroupEmoji
 import org.strawberryfoundations.reply.room.entities.getExerciseGroupStringResource
+import org.strawberryfoundations.reply.room.entities.getExerciseTypeStringResource
 import org.strawberryfoundations.reply.room.viewmodels.ExerciseViewModel
 import org.strawberryfoundations.reply.room.viewmodels.WorkoutSessionViewModel
 import org.strawberryfoundations.reply.service.SessionManager
@@ -92,8 +94,6 @@ import org.strawberryfoundations.reply.ui.composable.ExerciseProgressGraph
 import org.strawberryfoundations.reply.ui.composable.ExerciseVolumeGraph
 import org.strawberryfoundations.reply.ui.composable.StatCard
 import org.strawberryfoundations.reply.ui.composable.ToolbarAction
-import org.strawberryfoundations.reply.core.util.hexToColor
-import org.strawberryfoundations.reply.room.entities.formatWeightValue
 import org.strawberryfoundations.reply.ui.composable.WeightStepper
 import kotlin.math.roundToLong
 
@@ -116,12 +116,9 @@ fun ExerciseDetail(
     var showHistorySheet by remember { mutableStateOf(false) }
     var trainingToDelete by remember { mutableStateOf<Exercise?>(null) }
 
-    val workoutSessions = sessionViewModel.allSessions.collectAsState(initial = emptyList())
-    val exerciseSessions = remember(workoutSessions.value, exercise.id) {
-        workoutSessions.value.filter { it.exerciseId == exercise.id }
-    }
-    val completedSessions = remember(exerciseSessions) {
-        exerciseSessions.filter { it.status == SessionStatus.COMPLETED }
+    val exerciseSessions by sessionViewModel.getSessionsByExercise(exercise.id).collectAsState()
+    val summary = remember(exerciseSessions) {
+        WorkoutStats.computeExerciseSummary(exerciseSessions)
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -182,26 +179,43 @@ fun ExerciseDetail(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Group badge
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shape = RoundedCornerShape(12.dp)
+            // Group & Exercise Type badges
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(12.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Layers,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Layers,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = getExerciseGroupStringResource(exercise.group),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
                     Text(
-                        text = getExerciseGroupStringResource(exercise.group),
+                        text = getExerciseTypeStringResource(exercise.exerciseType),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
                     )
                 }
             }
@@ -235,64 +249,45 @@ fun ExerciseDetail(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            if (completedSessions.isNotEmpty()) {
-                val bestWeight = completedSessions.maxOf { it.currentWeight }
-                val lastSession = completedSessions.maxByOrNull { it.startedAt }
-                val avgWeight = completedSessions.map { it.currentWeight }.average()
-                val totalSets = completedSessions.sumOf { it.setsCompleted }
-                val totalSessions = completedSessions.size
+            if (summary.completedSessions.isNotEmpty()) {
+                val avgVolume = if (summary.totalSessions > 0) {
+                    summary.totalVolume / summary.totalSessions
+                } else 0.0
 
-                val totalVolume = completedSessions.sumOf { session ->
-                    val sets = try {
-                        Json.decodeFromString<List<WorkoutSet>>(session.setsHistory)
-                    } catch (_: Exception) {
-                        emptyList()
-                    }
-                    sets.sumOf { workoutSet -> workoutSet.weight * workoutSet.reps }
+                val trendIcon = when (summary.weightTrend) {
+                    WeightTrend.UP -> Icons.AutoMirrored.Rounded.TrendingUp
+                    WeightTrend.DOWN -> Icons.AutoMirrored.Rounded.TrendingDown
+                    WeightTrend.FLAT -> Icons.AutoMirrored.Rounded.TrendingFlat
                 }
-                val avgVolume = if (totalSessions > 0) totalVolume / totalSessions else 0.0
-
-                val recentSessions = completedSessions.sortedByDescending { it.startedAt }.take(5)
-                val trendIcon = if (recentSessions.size >= 2) {
-                    val newest = recentSessions.first().currentWeight
-                    val oldest = recentSessions.last().currentWeight
-                    when {
-                        newest > oldest -> Icons.AutoMirrored.Rounded.TrendingUp
-                        newest < oldest -> Icons.AutoMirrored.Rounded.TrendingDown
-                        else -> Icons.AutoMirrored.Rounded.TrendingFlat
-                    }
-                } else {
-                    Icons.AutoMirrored.Rounded.TrendingFlat
-                }
-                val trendLabel = if (recentSessions.size >= 2) {
-                    val newest = recentSessions.first().currentWeight
-                    val oldest = recentSessions.last().currentWeight
-                    when {
-                        newest > oldest -> stringResource(R.string.trend_rising)
-                        newest < oldest -> stringResource(R.string.trend_falling)
-                        else -> stringResource(R.string.trend_stable)
+                val trendLabel = if (summary.completedSessions.size >= 2) {
+                    when (summary.weightTrend) {
+                        WeightTrend.UP -> stringResource(R.string.trend_rising)
+                        WeightTrend.DOWN -> stringResource(R.string.trend_falling)
+                        WeightTrend.FLAT -> stringResource(R.string.trend_stable)
                     }
                 } else {
                     stringResource(R.string.trend_insufficient_data)
                 }
 
-                // 4 primary KPIs with cohesive Material 3 colors
+                // 4 primary KPIs with Est. 1RM
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     StatCard(
                         label = stringResource(R.string.best_performance),
-                        value = "${formatWeightValue(bestWeight, locale)} ${exercise.weightUnit}",
+                        value = "${formatWeightValue(summary.bestWeight, locale)} ${exercise.weightUnit}",
                         vectorIcon = Icons.Rounded.EmojiEvents,
                         shapeColor = MaterialTheme.colorScheme.primaryContainer,
                         iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.weight(1f)
                     )
                     StatCard(
-                        label = stringResource(R.string.last_session),
-                        value = "${formatWeightValue(lastSession?.currentWeight ?: exercise.weight ?: 0.0, locale)} ${exercise.weightUnit}",
-                        vectorIcon = Icons.Rounded.Schedule,
+                        label = stringResource(R.string.estimated_1rm),
+                        value = if (summary.bestEstimated1Rm > 0.0) {
+                            "${formatWeightValue(summary.bestEstimated1Rm, locale)} ${exercise.weightUnit}"
+                        } else "—",
+                        vectorIcon = Icons.Rounded.FitnessCenter,
                         shapeColor = MaterialTheme.colorScheme.secondaryContainer,
                         iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier.weight(1f)
@@ -306,9 +301,9 @@ fun ExerciseDetail(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     StatCard(
-                        label = stringResource(R.string.average),
-                        value = "${formatWeightValue(avgWeight, locale)} ${exercise.weightUnit}",
-                        vectorIcon = Icons.AutoMirrored.Rounded.ShowChart,
+                        label = stringResource(R.string.last_session),
+                        value = "${formatWeightValue(summary.lastSession?.currentWeight ?: exercise.weight ?: 0.0, locale)} ${exercise.weightUnit}",
+                        vectorIcon = Icons.Rounded.Schedule,
                         shapeColor = MaterialTheme.colorScheme.tertiaryContainer,
                         iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
                         modifier = Modifier.weight(1f)
@@ -335,12 +330,17 @@ fun ExerciseDetail(
                         Row(modifier = Modifier.fillMaxWidth()) {
                             CompactMetric(
                                 label = stringResource(R.string.total_sessions),
-                                value = "$totalSessions",
+                                value = "${summary.totalSessions}",
                                 modifier = Modifier.weight(1f)
                             )
                             CompactMetric(
                                 label = stringResource(R.string.total_sets),
-                                value = "$totalSets",
+                                value = "${summary.totalSets}",
+                                modifier = Modifier.weight(1f)
+                            )
+                            CompactMetric(
+                                label = stringResource(R.string.average),
+                                value = "${formatWeightValue(summary.avgWeight, locale)} ${exercise.weightUnit}",
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -351,7 +351,7 @@ fun ExerciseDetail(
                         Row(modifier = Modifier.fillMaxWidth()) {
                             CompactMetric(
                                 label = stringResource(R.string.total_volume),
-                                value = "${String.format(locale, "%d", totalVolume.roundToLong())} ${exercise.weightUnit}",
+                                value = "${String.format(locale, "%d", summary.totalVolume.roundToLong())} ${exercise.weightUnit}",
                                 modifier = Modifier.weight(1f)
                             )
                             CompactMetric(
@@ -365,7 +365,7 @@ fun ExerciseDetail(
 
                 Spacer(modifier = Modifier.height(24.dp))
 
-                if (completedSessions.size >= 2) {
+                if (summary.completedSessions.size >= 2) {
                     Text(
                         text = stringResource(R.string.weight_progress),
                         style = MaterialTheme.typography.titleMedium,
@@ -719,6 +719,7 @@ fun StartTrainingContent(
 
         Button(
             onClick = {
+                SessionManager.clearRoutine()
                 SessionManager.startSession(
                     context = context,
                     exerciseId = exercise.id,

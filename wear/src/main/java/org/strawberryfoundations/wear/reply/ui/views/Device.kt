@@ -56,11 +56,16 @@ import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
 import org.strawberryfoundations.material.symbols.MaterialSymbols
 import org.strawberryfoundations.material.symbols.filled.DevicesWearables
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.strawberryfoundations.wear.reply.R
 import org.strawberryfoundations.reply.core.AppSettings
+import org.strawberryfoundations.reply.room.AppDatabase
 import org.strawberryfoundations.reply.room.viewmodels.ExerciseViewModel
 import org.strawberryfoundations.reply.room.viewmodels.WorkoutSessionViewModel
+import org.strawberryfoundations.reply.sync.AutoSyncManager
+import org.strawberryfoundations.reply.sync.AutoSyncState
 import org.strawberryfoundations.reply.sync.DataSyncSender
 import org.strawberryfoundations.wear.reply.ui.composable.SyncConfirmDialog
 import java.text.SimpleDateFormat
@@ -92,6 +97,7 @@ fun DeviceView(
     val exercises by viewModel.trainings.collectAsState()
     val archivedExercises by viewModel.archivedTrainings.collectAsState()
     val allSessions by sessionViewModel.allSessions.collectAsState()
+    val autoSyncState by AutoSyncManager.state.collectAsState()
     val workoutCount = exercises.size
     val totalSyncExercises = exercises.size + archivedExercises.size
     val sessionCount = allSessions.size
@@ -245,6 +251,17 @@ fun DeviceView(
                         label = stringResource(R.string.last_sync),
                         value = lastSyncText
                     )
+
+                    val autoSyncLabel = when {
+                        !settings.autoSyncEnabled -> "Off"
+                        autoSyncState == AutoSyncState.SYNCING -> stringResource(R.string.auto_sync_status_syncing)
+                        autoSyncState == AutoSyncState.SYNCED -> stringResource(R.string.auto_sync_status_synced)
+                        else -> "On"
+                    }
+                    DeviceStatRow(
+                        label = stringResource(R.string.auto_sync_title),
+                        value = autoSyncLabel
+                    )
                 }
             }
         }
@@ -260,17 +277,21 @@ fun DeviceView(
             onConfirm = {
                 showSyncConfirmDialog = false
                 scope.launch {
-                    val allExercises = viewModel.getAllIncludingArchivedOnce()
-                    if (allExercises.isNotEmpty() || allSessions.isNotEmpty()) {
+                    val db = AppDatabase.getInstance(context)
+                    val allExercises = withContext(Dispatchers.IO) { db.trainingDao().getAllIncludingDeletedOnce() }
+                    val allDbSessions = withContext(Dispatchers.IO) { db.workoutSessionDao().getAllIncludingDeletedOnce() }
+                    val allPlans = withContext(Dispatchers.IO) { db.workoutPlanDao().getAllIncludingDeletedOnce() }
+                    if (allExercises.isNotEmpty() || allDbSessions.isNotEmpty() || allPlans.isNotEmpty()) {
                         val successMsg = resources.getString(
                             R.string.toast_sync_success,
-                            allExercises.size,
-                            allSessions.size
+                            allExercises.count { it.deletedAt == null },
+                            allDbSessions.count { it.deletedAt == null }
                         )
                         DataSyncSender.sendDbSnapshot(
                             context = context,
                             exercises = allExercises,
-                            workoutSessions = allSessions,
+                            workoutSessions = allDbSessions,
+                            workoutPlans = allPlans,
                             isFromWearable = true
                         ) { success ->
                             if (success) {

@@ -26,9 +26,6 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -68,6 +65,8 @@ import org.strawberryfoundations.material.symbols.outlined.Delete
 import org.strawberryfoundations.material.symbols.outlined.Edit
 import org.strawberryfoundations.wear.reply.R
 import org.strawberryfoundations.reply.core.AppSettings
+import org.strawberryfoundations.reply.core.stats.WorkoutStats
+import org.strawberryfoundations.reply.core.util.Cookie9Shape
 import org.strawberryfoundations.reply.room.entities.Exercise
 import org.strawberryfoundations.reply.room.entities.SessionStatus
 import org.strawberryfoundations.reply.room.entities.WorkoutSession
@@ -76,6 +75,7 @@ import org.strawberryfoundations.reply.room.entities.getExerciseGroupEmoji
 import org.strawberryfoundations.reply.room.entities.getExerciseGroupStringResource
 import org.strawberryfoundations.reply.room.viewmodels.ExerciseViewModel
 import org.strawberryfoundations.reply.room.viewmodels.WorkoutSessionViewModel
+import org.strawberryfoundations.reply.sync.AutoSyncManager
 import org.strawberryfoundations.wear.reply.services.WorkoutService
 import org.strawberryfoundations.wear.reply.ui.composable.DeleteExerciseDialog
 import org.strawberryfoundations.wear.reply.ui.composable.EditExerciseDialog
@@ -84,7 +84,6 @@ import org.strawberryfoundations.reply.core.util.contrastColor
 import org.strawberryfoundations.reply.core.util.hexToColor
 import org.strawberryfoundations.wear.reply.ui.theme.AppColors
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExerciseDetail(
     exercise: Exercise,
@@ -109,9 +108,13 @@ fun ExerciseDetail(
     var showDeleteDialog by remember { mutableStateOf(false) }
     var trainingToDelete by remember { mutableStateOf<Exercise?>(null) }
 
-    val workoutSessions by sessionViewModel.allSessions.collectAsState(initial = emptyList())
-    val exerciseSessions = workoutSessions.filter { it.exerciseId == exercise.id }
-    val completedSessions = exerciseSessions.filter { it.status == SessionStatus.COMPLETED }
+    val exerciseSessions by remember(exercise.id) {
+        sessionViewModel.getSessionsByExercise(exercise.id)
+    }.collectAsState()
+    val summary = remember(exerciseSessions) {
+        WorkoutStats.computeExerciseSummary(exerciseSessions)
+    }
+    val completedSessions = summary.completedSessions
 
     ScreenScaffold(
         scrollState = listState,
@@ -172,7 +175,7 @@ fun ExerciseDetail(
         ) {
             // Group icon
             item {
-                val cookieShape = MaterialShapes.Cookie9Sided.toShape()
+                val cookieShape = Cookie9Shape
                 Box(
                     modifier = Modifier.fillMaxWidth(),
                     contentAlignment = Alignment.Center
@@ -290,11 +293,8 @@ fun ExerciseDetail(
 
             // Weight performance summary
             item {
-                val bestWeight = if (completedSessions.isNotEmpty()) {
-                    completedSessions.maxOf { it.currentWeight }
-                } else {
-                    null
-                }
+                val bestWeight = summary.bestWeight.takeIf { it > 0.0 }
+                val best1Rm = summary.bestEstimated1Rm.takeIf { it > 0.0 }
 
                 Column(
                     modifier = Modifier
@@ -337,6 +337,22 @@ fun ExerciseDetail(
                             icon = "🏆",
                             iconColor = Color(0xFFD77F10)
                         )
+
+                        if (best1Rm != null) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(2.dp)
+                                    .background(MaterialTheme.colorScheme.background)
+                            )
+
+                            StatCard(
+                                label = stringResource(R.string.estimated_1rm),
+                                value = formatWeight(best1Rm, exercise.weightUnit),
+                                icon = "⚡",
+                                iconColor = MaterialTheme.colorScheme.primaryContainer
+                            )
+                        }
                     }
                 }
             }
@@ -438,6 +454,7 @@ fun ExerciseDetail(
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         }
                         exerciseViewModel.setArchived(exercise.id, true)
+                        AutoSyncManager.scheduleSync(context)
                         onTrainingDelete()
                     },
                     modifier = Modifier
@@ -531,6 +548,7 @@ fun ExerciseDetail(
             exercise = exercise,
             onSave = { updatedExercise ->
                 exerciseViewModel.update(updatedExercise)
+                AutoSyncManager.scheduleSync(context)
                 showEditDialog = false
             },
             onDismiss = { showEditDialog = false },
@@ -544,6 +562,7 @@ fun ExerciseDetail(
             exercise = pendingDelete,
             onConfirm = {
                 exerciseViewModel.delete(pendingDelete)
+                AutoSyncManager.scheduleSync(context)
                 showDeleteDialog = false
                 trainingToDelete = null
                 onTrainingDelete()
