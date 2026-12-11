@@ -372,6 +372,8 @@ fun TrainingView(
                 }
             }
 
+            Spacer(modifier = Modifier.height(8.dp))
+
             // Search & Sort bar
             Row(
                 modifier = Modifier
