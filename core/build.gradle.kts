@@ -61,8 +61,9 @@ dependencies {
     api(libs.kotlinx.coroutines.android)
     api(libs.kotlinx.coroutines.play.services)
 
-    // Wearable Data Layer
+    // Wearable Data Layer (upgrade transitive androidx.fragment from play-services-base for ActivityResult APIs)
     api(libs.wear.gms.playservices)
+    api(libs.androidx.fragment)
 
     // Testing
     testImplementation(libs.junit)
