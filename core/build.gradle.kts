@@ -23,6 +23,10 @@ configure<LibraryExtension> {
         minSdk = 33
     }
 
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -65,7 +69,13 @@ dependencies {
     api(libs.wear.gms.playservices)
     api(libs.androidx.fragment)
 
+    // WorkManager for reliable offline sync queue
+    api(libs.androidx.work.runtime.ktx)
+
     // Testing
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.androidx.room.testing)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.junit)
 }

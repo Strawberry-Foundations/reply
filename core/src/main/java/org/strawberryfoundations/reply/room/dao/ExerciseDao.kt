@@ -58,4 +58,7 @@ interface ExerciseDao {
 
     @Query("SELECT * FROM trainings WHERE archived = 0 AND deleted_at IS NULL ORDER BY COALESCE(updated_at, created_at) DESC LIMIT :limit")
     suspend fun getRecentExercisesOnce(limit: Int = 3): List<Exercise>
+
+    @Query("DELETE FROM trainings WHERE deleted_at IS NOT NULL AND deleted_at < :cutoffMillis")
+    suspend fun purgeDeletedBefore(cutoffMillis: Long): Int
 }

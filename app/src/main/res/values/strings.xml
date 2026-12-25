@@ -328,4 +328,11 @@
     <string name="widget_description">Weekly training progress and quick workout launch</string>
     <string name="widget_start">Start</string>
     <string name="widget_this_week">This week</string>
+    <string name="auto_sync_status_pending">Queued</string>
+    <string name="progression_title">Progression suggestion</string>
+    <string name="progression_suggest_weight">Try %1$s kg (+%2$s kg)</string>
+    <string name="progression_apply">Apply</string>
+    <string name="progression_reason_low_rpe">Last session felt controlled (RPE ≤ 7)</string>
+    <string name="progression_reason_high_reps">All working sets hit your rep target</string>
+    <string name="progression_reason_consistent">Consistent mastery across recent sessions</string>
 </resources>

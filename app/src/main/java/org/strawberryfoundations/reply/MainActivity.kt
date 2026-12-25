@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import org.strawberryfoundations.reply.sync.AutoSyncManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -148,6 +149,11 @@ class MainActivity : ComponentActivity() {
                 onPendingExerciseConsumed = { _pendingExerciseId.value = null }
             )
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        AutoSyncManager.flushPendingSyncIfNeeded(applicationContext)
     }
 
     override fun onNewIntent(intent: Intent) {

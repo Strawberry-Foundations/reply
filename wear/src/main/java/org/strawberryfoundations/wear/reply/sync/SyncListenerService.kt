@@ -21,6 +21,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.strawberryfoundations.reply.room.AppDatabase
+import org.strawberryfoundations.reply.sync.AutoSyncManager
 import org.strawberryfoundations.reply.sync.DataSyncSender
 import org.strawberryfoundations.reply.sync.SyncMergeHelper
 import org.strawberryfoundations.wear.reply.complication.ReplyComplicationService
@@ -122,6 +123,7 @@ class SyncListenerService : WearableListenerService() {
     override fun onMessageReceived(messageEvent: MessageEvent) {
         try {
             Log.i("SyncListenerService", "onMessageReceived: ${messageEvent.path}")
+            AutoSyncManager.flushPendingSyncIfNeeded(applicationContext)
 
             if (messageEvent.path == "/ping") {
                 Log.i("SyncListenerService", "Received ping from ${messageEvent.sourceNodeId}, sending pong...")

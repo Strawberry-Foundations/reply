@@ -9,6 +9,7 @@ import kotlinx.serialization.json.Json
 import org.strawberryfoundations.reply.core.SettingsDataStore
 import org.strawberryfoundations.reply.core.model.DbSnapshot
 import org.strawberryfoundations.reply.room.AppDatabase
+import org.strawberryfoundations.reply.room.ReplyRepository
 import org.strawberryfoundations.reply.room.entities.Exercise
 import org.strawberryfoundations.reply.room.entities.WorkoutPlan
 import org.strawberryfoundations.reply.room.entities.WorkoutPlanJson
@@ -239,6 +240,18 @@ object SyncMergeHelper {
                         plansApplied++
                     }
                 }
+            }
+
+            try {
+                val purged = ReplyRepository(db).purgeOldTombstones()
+                if (purged.totalPurged > 0) {
+                    Log.d(
+                        "SyncMergeHelper",
+                        "Purged old tombstones: ${purged.purgedExercises} exercises, ${purged.purgedSessions} sessions, ${purged.purgedPlans} plans"
+                    )
+                }
+            } catch (e: Exception) {
+                Log.w("SyncMergeHelper", "Failed to purge old tombstones", e)
             }
 
             try {

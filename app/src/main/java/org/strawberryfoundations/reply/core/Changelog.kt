@@ -8,6 +8,19 @@ package org.strawberryfoundations.reply.core
 object Changelog {
     val entries = listOf(
         ChangelogEntry(
+            version = "3.1.0",
+            date = "Dec 25, 2026",
+            changes = listOf(
+                "[NEW] Added Smart Progression Advisor with 1-tap weight suggestions based on reps and RPE",
+                "[NEW] Added offline WorkManager sync queue with automatic retry on reconnect",
+                "[NEW] Added Workout Plans, Exercise Types, Set Types (Warm-up / Working / Drop / Failure), RPE, and Notes",
+                "[NEW] Added Global Analytics Dashboard with weekly goal progress, streaks, muscle breakdown, and activity heatmap",
+                "[NEW] Added CSV and JSON workout data export",
+                "[UX] Added live PR detection with celebration banners and automatic exercise weight progression",
+                "[PRJ] Added shared ReplyRepository layer, automatic 90-day tombstone cleanup, and consolidated Material Symbols in :core"
+            )
+        ),
+        ChangelogEntry(
             version = "3.0.0",
             date = "Dec 10, 2026",
             changes = listOf(

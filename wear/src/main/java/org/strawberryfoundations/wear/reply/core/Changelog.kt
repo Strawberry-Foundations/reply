@@ -11,6 +11,17 @@ import org.strawberryfoundations.reply.core.ChangelogEntry
 object Changelog {
     val entries = listOf(
         ChangelogEntry(
+            version = "3.1.0",
+            date = "Dec 25, 2026",
+            changes = listOf(
+                "[NEW] Added Smart Progression Advisor with 1-tap weight suggestions in Active Workout",
+                "[NEW] Upgraded Watchface Complication to display weekly goal progress and streak",
+                "[NEW] Added offline WorkManager sync queue with automatic retry on reconnect",
+                "[NEW] Added Workout Plans, Set Types, RPE tagging, and live PR haptics",
+                "[PRJ] Added shared ReplyRepository layer, automatic 90-day tombstone cleanup, and consolidated Material Symbols in :core"
+            )
+        ),
+        ChangelogEntry(
             version = "3.0.0",
             date = "Dec 10, 2026",
             changes = listOf(

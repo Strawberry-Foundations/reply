@@ -18,8 +18,8 @@ configure<ApplicationExtension> {
         applicationId = "org.strawberryfoundations.reply"
         minSdk = 33
         targetSdk = 36
-        versionCode = 2_300_001
-        versionName = "3.0.0"
+        versionCode = 2_310_000
+        versionName = "3.1.0"
     }
 
     buildTypes {
@@ -39,6 +39,9 @@ configure<ApplicationExtension> {
     useLibrary("wear-sdk")
     buildFeatures {
         compose = true
+    }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
     }
     lint {
         baseline = file("lint-baseline.xml")

@@ -63,6 +63,7 @@ class DataSyncReceiver : WearableListenerService() {
 
     override fun onMessageReceived(messageEvent: MessageEvent) {
         Log.i("DataSyncReceiver", "onMessageReceived: ${messageEvent.path}")
+        AutoSyncManager.flushPendingSyncIfNeeded(applicationContext)
         when (messageEvent.path) {
             "/request-sync" -> {
                 Log.i("DataSyncReceiver", "Received sync request from ${messageEvent.sourceNodeId}, sending data...")

@@ -12,10 +12,9 @@ import kotlinx.coroutines.launch
 import org.strawberryfoundations.reply.core.util.contrastColor
 import org.strawberryfoundations.reply.core.util.darkenColor
 import org.strawberryfoundations.reply.core.util.hexToColor
-import org.strawberryfoundations.reply.room.AppDatabase
+import org.strawberryfoundations.reply.room.ReplyRepository
 import org.strawberryfoundations.reply.room.entities.Exercise
 import org.strawberryfoundations.reply.sync.AutoSyncManager
-
 
 data class ExerciseUi(
     val exercise: Exercise,
@@ -25,19 +24,18 @@ data class ExerciseUi(
     val secondaryTextColor: Color,
 )
 
-
 class ExerciseViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
-    private val dao = AppDatabase.getInstance(application).trainingDao()
+    private val repository = ReplyRepository.getInstance(appContext)
 
-    val trainings: StateFlow<List<Exercise>> = dao.getAll()
+    val trainings: StateFlow<List<Exercise>> = repository.observeActiveExercises()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val archivedTrainings: StateFlow<List<Exercise>> = dao.getAllArchived()
+    val archivedTrainings: StateFlow<List<Exercise>> = repository.observeArchivedExercises()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // UI model with precomputed colors to avoid repeated color conversions in Compose
-    val trainingsUi: StateFlow<List<ExerciseUi>> = dao.getAll()
+    val trainingsUi: StateFlow<List<ExerciseUi>> = repository.observeActiveExercises()
         .map { list ->
             list.map { e ->
                 val button = hexToColor(e.color)
@@ -57,35 +55,35 @@ class ExerciseViewModel(application: Application) : AndroidViewModel(application
 
     fun insert(training: Exercise) {
         viewModelScope.launch {
-            dao.insert(training.copy(updatedAt = System.currentTimeMillis()))
+            repository.insertExercise(training)
             AutoSyncManager.scheduleSync(appContext)
         }
     }
 
     fun update(training: Exercise) {
         viewModelScope.launch {
-            dao.update(training.copy(updatedAt = System.currentTimeMillis()))
+            repository.updateExercise(training)
             AutoSyncManager.scheduleSync(appContext)
         }
     }
 
     fun delete(training: Exercise) {
         viewModelScope.launch {
-            dao.softDelete(training.id)
+            repository.softDeleteExercise(training.id)
             AutoSyncManager.scheduleSync(appContext)
         }
     }
 
     fun setArchived(id: Long, archived: Boolean) {
         viewModelScope.launch {
-            dao.setArchived(id, archived)
+            repository.setExerciseArchived(id, archived)
             AutoSyncManager.scheduleSync(appContext)
         }
     }
 
     suspend fun getAllIncludingArchivedOnce(): List<Exercise> =
-        dao.getAllIncludingArchivedOnce()
+        repository.getAllExercisesIncludingArchivedOnce()
 
     suspend fun getAllIncludingDeletedOnce(): List<Exercise> =
-        dao.getAllIncludingDeletedOnce()
+        repository.getAllExercisesIncludingDeletedOnce()
 }

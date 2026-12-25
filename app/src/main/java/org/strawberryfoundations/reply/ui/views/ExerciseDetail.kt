@@ -34,6 +34,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.HorizontalFloatingToolbar
@@ -77,6 +78,8 @@ import org.strawberryfoundations.material.symbols.outlined.Delete
 import org.strawberryfoundations.material.symbols.outlined.Edit
 import org.strawberryfoundations.reply.R
 import org.strawberryfoundations.reply.core.AppSettings
+import org.strawberryfoundations.reply.core.stats.ProgressionAdvisor
+import org.strawberryfoundations.reply.core.stats.ProgressionReason
 import org.strawberryfoundations.reply.core.stats.WeightTrend
 import org.strawberryfoundations.reply.core.stats.WorkoutStats
 import org.strawberryfoundations.reply.core.util.hexToColor
@@ -119,6 +122,13 @@ fun ExerciseDetail(
     val exerciseSessions by sessionViewModel.getSessionsByExercise(exercise.id).collectAsState()
     val summary = remember(exerciseSessions) {
         WorkoutStats.computeExerciseSummary(exerciseSessions)
+    }
+    val weightSuggestion = remember(exercise, summary.completedSessions, settings.weightSteps) {
+        ProgressionAdvisor.suggestNextWeight(
+            exercise = exercise,
+            sessions = summary.completedSessions,
+            weightSteps = settings.weightSteps
+        )
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -248,6 +258,69 @@ fun ExerciseDetail(
             }
 
             Spacer(modifier = Modifier.height(24.dp))
+
+            if (weightSuggestion != null) {
+                val reasonText = when (weightSuggestion.reason) {
+                    ProgressionReason.LOW_RPE_MASTERY -> stringResource(R.string.progression_reason_low_rpe)
+                    ProgressionReason.HIGH_REP_MASTERY -> stringResource(R.string.progression_reason_high_reps)
+                    ProgressionReason.CONSISTENT_COMPLETION -> stringResource(R.string.progression_reason_consistent)
+                }
+                Surface(
+                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.TrendingUp,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.progression_title),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f)
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.progression_suggest_weight,
+                                    formatWeightValue(weightSuggestion.suggestedWeight, locale),
+                                    formatWeightValue(weightSuggestion.increment, locale)
+                                ),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                            )
+                            Text(
+                                text = reasonText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
+                            )
+                        }
+                        FilledTonalButton(
+                            onClick = {
+                                if (settings.useHapticFeedback) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                }
+                                exerciseViewModel.update(
+                                    exercise.copy(weight = weightSuggestion.suggestedWeight)
+                                )
+                            }
+                        ) {
+                            Text(stringResource(R.string.progression_apply))
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(14.dp))
+            }
 
             if (summary.completedSessions.isNotEmpty()) {
                 val avgVolume = if (summary.totalSessions > 0) {

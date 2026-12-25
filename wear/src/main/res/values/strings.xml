@@ -169,4 +169,7 @@
     <string name="auto_sync_status_synced">Synced</string>
     <string name="rotary_hint">Turn crown to adjust</string>
     <string name="estimated_1rm">1RM</string>
+    <string name="complication_weekly_goal">Week</string>
+    <string name="auto_sync_status_pending">Queued</string>
+    <string name="progression_suggest_pill">Try %1$s kg</string>
 </resources>

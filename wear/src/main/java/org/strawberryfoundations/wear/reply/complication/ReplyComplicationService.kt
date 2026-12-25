@@ -14,10 +14,13 @@ import androidx.wear.watchface.complications.data.ShortTextComplicationData
 import androidx.wear.watchface.complications.datasource.ComplicationRequest
 import androidx.wear.watchface.complications.datasource.SuspendingComplicationDataSourceService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import org.strawberryfoundations.reply.core.SettingsDataStore
+import org.strawberryfoundations.reply.core.stats.WorkoutStats
+import org.strawberryfoundations.reply.room.AppDatabase
 import org.strawberryfoundations.wear.reply.MainActivity
 import org.strawberryfoundations.wear.reply.R
-import org.strawberryfoundations.reply.room.AppDatabase
 
 class ReplyComplicationService : SuspendingComplicationDataSourceService() {
 
@@ -36,18 +39,28 @@ class ReplyComplicationService : SuspendingComplicationDataSourceService() {
                     exerciseName = exercise?.name ?: getString(R.string.workout),
                     setsCompleted = activeSession.setsCompleted,
                     totalSets = activeSession.totalSets,
-                    completedSessions = 0,
-                    exerciseCount = 0
+                    sessionsThisWeek = 0,
+                    weeklyGoal = 3,
+                    dayStreak = 0
                 )
             } else {
+                val settings = SettingsDataStore(applicationContext).settingsFlow.first()
+                val exercises = exerciseDao.getAllIncludingArchivedOnce()
+                val sessions = sessionDao.getAllOnce()
+                val stats = WorkoutStats.computeGlobalDashboardStats(
+                    exercises = exercises,
+                    sessions = sessions,
+                    weeklyGoal = settings.weeklyGoalSessions
+                )
                 ComplicationState(
                     isActive = false,
                     activeExerciseId = null,
                     exerciseName = getString(R.string.app_name),
                     setsCompleted = 0,
                     totalSets = null,
-                    completedSessions = sessionDao.countCompletedSessions(),
-                    exerciseCount = exerciseDao.countActiveExercises()
+                    sessionsThisWeek = stats.sessionsThisWeek,
+                    weeklyGoal = stats.weeklyGoal,
+                    dayStreak = stats.currentDayStreak
                 )
             }
         }
@@ -64,8 +77,9 @@ class ReplyComplicationService : SuspendingComplicationDataSourceService() {
                 exerciseName = getString(R.string.app_name),
                 setsCompleted = 0,
                 totalSets = null,
-                completedSessions = 12,
-                exerciseCount = 6
+                sessionsThisWeek = 2,
+                weeklyGoal = 3,
+                dayStreak = 4
             )
         )
     }
@@ -94,17 +108,19 @@ class ReplyComplicationService : SuspendingComplicationDataSourceService() {
         val shortText = if (state.isActive) {
             "${state.setsCompleted} ${getString(R.string.sets)}"
         } else {
-            state.completedSessions.toString()
+            "${state.sessionsThisWeek}/${state.weeklyGoal}"
         }
         val shortTitle = if (state.isActive) {
             state.exerciseName
         } else {
-            getString(R.string.sessions)
+            getString(R.string.complication_weekly_goal)
         }
         val longText = if (state.isActive) {
             "${state.exerciseName} · ${state.setsCompleted} ${getString(R.string.sets)}"
+        } else if (state.dayStreak > 0) {
+            "${getString(R.string.tile_this_week, state.sessionsThisWeek, state.weeklyGoal)} · ${state.dayStreak}d"
         } else {
-            "${state.completedSessions} ${getString(R.string.sessions)} · ${state.exerciseCount} ${getString(R.string.workouts)}"
+            getString(R.string.tile_this_week, state.sessionsThisWeek, state.weeklyGoal)
         }
         val contentDesc = PlainComplicationText.Builder(longText).build()
 
@@ -140,12 +156,12 @@ class ReplyComplicationService : SuspendingComplicationDataSourceService() {
                 val maxVal = if (state.isActive) {
                     (state.totalSets?.takeIf { it > 0 } ?: maxOf(state.setsCompleted, 4)).toFloat()
                 } else {
-                    maxOf(state.completedSessions, 10).toFloat()
+                    state.weeklyGoal.coerceAtLeast(1).toFloat()
                 }
                 val currentVal = if (state.isActive) {
                     state.setsCompleted.toFloat().coerceIn(0f, maxVal)
                 } else {
-                    state.completedSessions.toFloat().coerceIn(0f, maxVal)
+                    state.sessionsThisWeek.toFloat().coerceIn(0f, maxVal)
                 }
                 RangedValueComplicationData.Builder(
                     value = currentVal,
@@ -179,7 +195,8 @@ class ReplyComplicationService : SuspendingComplicationDataSourceService() {
         val exerciseName: String,
         val setsCompleted: Int,
         val totalSets: Int?,
-        val completedSessions: Int,
-        val exerciseCount: Int
+        val sessionsThisWeek: Int,
+        val weeklyGoal: Int,
+        val dayStreak: Int
     )
 }

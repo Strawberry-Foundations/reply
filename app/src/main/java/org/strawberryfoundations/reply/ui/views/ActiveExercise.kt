@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.rounded.Close
@@ -94,6 +95,8 @@ import org.strawberryfoundations.material.symbols.filled.Weight
 import org.strawberryfoundations.reply.R
 import org.strawberryfoundations.reply.core.AppSettings
 import org.strawberryfoundations.reply.core.stats.PrHit
+import org.strawberryfoundations.reply.core.stats.ProgressionAdvisor
+import org.strawberryfoundations.reply.core.stats.ProgressionReason
 import org.strawberryfoundations.reply.core.stats.WorkoutStats
 import org.strawberryfoundations.reply.core.util.formatDuration
 import org.strawberryfoundations.reply.room.entities.ExerciseType
@@ -149,6 +152,15 @@ fun ActiveExercise(
     }
     val exerciseSummary = remember(previousCompleted) {
         WorkoutStats.computeExerciseSummary(previousCompleted)
+    }
+    val weightSuggestion = remember(currentExercise, previousCompleted, settings.weightSteps) {
+        currentExercise?.let {
+            ProgressionAdvisor.suggestNextWeight(
+                exercise = it,
+                sessions = previousCompleted,
+                weightSteps = settings.weightSteps
+            )
+        }
     }
 
     var showRepsDialog by remember { mutableStateOf(false) }
@@ -414,6 +426,71 @@ fun ActiveExercise(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                        }
+                    }
+                }
+
+                // Smart progression suggestion banner (1-tap apply)
+                if (weightSuggestion != null && localWeight + 0.01 < weightSuggestion.suggestedWeight) {
+                    val reasonText = when (weightSuggestion.reason) {
+                        ProgressionReason.LOW_RPE_MASTERY -> stringResource(R.string.progression_reason_low_rpe)
+                        ProgressionReason.HIGH_REP_MASTERY -> stringResource(R.string.progression_reason_high_reps)
+                        ProgressionReason.CONSISTENT_COMPLETION -> stringResource(R.string.progression_reason_consistent)
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.tertiaryContainer
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.TrendingUp,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.onTertiaryContainer
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.progression_suggest_weight,
+                                        formatWeightValue(weightSuggestion.suggestedWeight, locale),
+                                        formatWeightValue(weightSuggestion.increment, locale)
+                                    ),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = reasonText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            TextButton(
+                                onClick = {
+                                    if (settings.useHapticFeedback) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                    }
+                                    localWeight = weightSuggestion.suggestedWeight
+                                    SessionManager.updateWeight(weightSuggestion.suggestedWeight)
+                                }
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.progression_apply),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 }

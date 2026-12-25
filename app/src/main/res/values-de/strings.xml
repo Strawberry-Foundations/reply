@@ -324,4 +324,11 @@
     <string name="widget_description">Wochenfortschritt und Schnellstart ins Training</string>
     <string name="widget_start">Start</string>
     <string name="widget_this_week">Diese Woche</string>
+    <string name="auto_sync_status_pending">Wartend</string>
+    <string name="progression_title">Progressions-Tipp</string>
+    <string name="progression_suggest_weight">%1$s kg testen (+%2$s kg)</string>
+    <string name="progression_apply">Übernehmen</string>
+    <string name="progression_reason_low_rpe">Letzte Session kontrolliert gemeistert (RPE ≤ 7)</string>
+    <string name="progression_reason_high_reps">Alle Arbeitssätze haben dein Wiederholungsziel erreicht</string>
+    <string name="progression_reason_consistent">Stabile Leistung über die letzten Sessions</string>
 </resources>

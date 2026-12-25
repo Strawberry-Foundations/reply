@@ -353,6 +353,7 @@ fun DeviceView(
                                 val statusLabel = when {
                                     !settings.autoSyncEnabled -> "Off"
                                     autoSyncState == AutoSyncState.SYNCING -> stringResource(R.string.syncing)
+                                    autoSyncState == AutoSyncState.PENDING || settings.hasPendingSync -> stringResource(R.string.auto_sync_status_pending)
                                     autoSyncState == AutoSyncState.SYNCED -> "OK"
                                     autoSyncState == AutoSyncState.FAILED -> "Retry"
                                     else -> "On"
@@ -363,6 +364,7 @@ fun DeviceView(
                                     color = when {
                                         !settings.autoSyncEnabled -> MaterialTheme.colorScheme.onSurfaceVariant
                                         autoSyncState == AutoSyncState.FAILED -> MaterialTheme.colorScheme.error
+                                        autoSyncState == AutoSyncState.PENDING || settings.hasPendingSync -> MaterialTheme.colorScheme.tertiary
                                         else -> MaterialTheme.colorScheme.primary
                                     }
                                 )

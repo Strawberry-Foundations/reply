@@ -1,9 +1,1 @@
-package org.strawberryfoundations.material.symbols
-
-object MaterialSymbols {
-    object Filled
-
-    object Outlined
-
-    object Default
-}
+// Consolidated into :core (org.strawberryfoundations.material.symbols)

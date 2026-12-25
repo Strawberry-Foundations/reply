@@ -33,4 +33,7 @@ interface WorkoutPlanDao {
 
     @Query("DELETE FROM workout_plans")
     suspend fun deleteAll()
+
+    @Query("DELETE FROM workout_plans WHERE deleted_at IS NOT NULL AND deleted_at < :cutoffMillis")
+    suspend fun purgeDeletedBefore(cutoffMillis: Long): Int
 }

@@ -164,4 +164,7 @@
     <string name="auto_sync_status_synced">Synchronisiert</string>
     <string name="rotary_hint">Krone drehen zum Anpassen</string>
     <string name="estimated_1rm">1RM</string>
+    <string name="complication_weekly_goal">Woche</string>
+    <string name="auto_sync_status_pending">Wartend</string>
+    <string name="progression_suggest_pill">Tipp: %1$s kg</string>
 </resources>

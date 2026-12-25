@@ -255,6 +255,7 @@ fun DeviceView(
                     val autoSyncLabel = when {
                         !settings.autoSyncEnabled -> "Off"
                         autoSyncState == AutoSyncState.SYNCING -> stringResource(R.string.auto_sync_status_syncing)
+                        autoSyncState == AutoSyncState.PENDING || settings.hasPendingSync -> stringResource(R.string.auto_sync_status_pending)
                         autoSyncState == AutoSyncState.SYNCED -> stringResource(R.string.auto_sync_status_synced)
                         else -> "On"
                     }

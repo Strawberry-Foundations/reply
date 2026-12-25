@@ -27,6 +27,7 @@ import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.rounded.Add
@@ -98,6 +99,7 @@ import org.strawberryfoundations.material.symbols.MaterialSymbols
 import org.strawberryfoundations.material.symbols.default.Check
 import org.strawberryfoundations.reply.core.AppSettings
 import org.strawberryfoundations.reply.core.stats.PrHit
+import org.strawberryfoundations.reply.core.stats.ProgressionAdvisor
 import org.strawberryfoundations.reply.core.stats.WorkoutStats
 import org.strawberryfoundations.reply.core.util.Cookie9Shape
 import org.strawberryfoundations.reply.core.util.formatDuration
@@ -152,6 +154,15 @@ fun ActiveExerciseScreen(
         }
     }
     val lastCompletedSession = previousCompletedSessions.firstOrNull()
+    val weightSuggestion = remember(exercise, previousCompletedSessions, settings.weightSteps) {
+        exercise?.let {
+            ProgressionAdvisor.suggestNextWeight(
+                exercise = it,
+                sessions = previousCompletedSessions,
+                weightSteps = settings.weightSteps
+            )
+        }
+    }
 
     val currentSets = remember(activeSession?.setsHistory) {
         WorkoutSetJson.decode(activeSession?.setsHistory)
@@ -1050,6 +1061,40 @@ fun ActiveExerciseScreen(
                                                 MaterialTheme.colorScheme.onSurfaceVariant
                                             }
                                         )
+                                    }
+                                }
+
+                                if (weightSuggestion != null && currentWeight + 0.01 < weightSuggestion.suggestedWeight) {
+                                    item {
+                                        FilledTonalButton(
+                                            onClick = {
+                                                if (settings.useHapticFeedback) {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                                }
+                                                persistWeight(weightSuggestion.suggestedWeight)
+                                            },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            colors = ButtonDefaults.filledTonalButtonColors(
+                                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                                            )
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Rounded.TrendingUp,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.size(6.dp))
+                                            Text(
+                                                text = stringResource(
+                                                    R.string.progression_suggest_pill,
+                                                    formatWeightValue(weightSuggestion.suggestedWeight)
+                                                ),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
                                 }
 

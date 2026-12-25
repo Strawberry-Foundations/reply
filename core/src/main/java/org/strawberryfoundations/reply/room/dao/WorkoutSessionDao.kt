@@ -92,4 +92,7 @@ interface WorkoutSessionDao {
 
     @Query("SELECT * FROM workout_sessions WHERE deleted_at IS NULL ORDER BY started_at DESC LIMIT 1")
     suspend fun getLatestSessionOnce(): WorkoutSession?
+
+    @Query("DELETE FROM workout_sessions WHERE deleted_at IS NOT NULL AND deleted_at < :cutoffMillis")
+    suspend fun purgeDeletedBefore(cutoffMillis: Long): Int
 }
